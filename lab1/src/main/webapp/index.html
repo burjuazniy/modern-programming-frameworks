@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Книга відгуків</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+        h1 { margin-bottom: 1rem; }
+        form { display: grid; gap: .5rem; margin-bottom: 2rem; }
+        input, textarea, button { font: inherit; padding: .5rem; }
+        textarea { min-height: 6rem; resize: vertical; }
+        button { justify-self: start; cursor: pointer; }
+        .error { color: #b00020; min-height: 1.2em; }
+        .counter { font-size: .85em; color: #666; justify-self: end; }
+        ul { list-style: none; padding: 0; }
+        li { border-top: 1px solid #ddd; padding: .75rem 0; }
+        .meta { font-size: .85em; color: #666; }
+        .text { white-space: pre-wrap; margin-top: .25rem; }
+    </style>
+</head>
+<body>
+<h1>Книга відгуків</h1>
+
+<form id="form">
+    <input id="author" name="author" placeholder="Ваше ім'я" maxlength="64" required>
+    <textarea id="text" name="text" placeholder="Ваш відгук" maxlength="1000" required></textarea>
+    <span class="counter" id="counter">0 / 1000</span>
+    <button type="submit">Надіслати</button>
+    <div class="error" id="error"></div>
+</form>
+
+<h2>Відгуки</h2>
+<ul id="list"></ul>
+
+<script>
+    const form = document.getElementById('form');
+    const list = document.getElementById('list');
+    const errorBox = document.getElementById('error');
+    const textArea = document.getElementById('text');
+    const counter = document.getElementById('counter');
+
+    textArea.addEventListener('input', () => {
+        counter.textContent = textArea.value.length + ' / 1000';
+    });
+
+    async function loadComments() {
+        const resp = await fetch('comments');
+        if (!resp.ok) {
+            errorBox.textContent = 'Не вдалося завантажити відгуки (' + resp.status + ')';
+            return;
+        }
+        const comments = await resp.json();
+        list.replaceChildren(...comments.map(renderComment));
+        if (comments.length === 0) {
+            const li = document.createElement('li');
+            li.textContent = 'Поки що немає відгуків.';
+            list.append(li);
+        }
+    }
+
+    // textContent, not innerHTML: comment text comes from users.
+    function renderComment(c) {
+        const li = document.createElement('li');
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = '#' + c.id + ' ' + c.author + ', ' + new Date(c.createdAt).toLocaleString('uk-UA');
+        const text = document.createElement('div');
+        text.className = 'text';
+        text.textContent = c.text;
+        li.append(meta, text);
+        return li;
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorBox.textContent = '';
+        const resp = await fetch('comments', {
+            method: 'POST',
+            body: new URLSearchParams(new FormData(form))
+        });
+        if (resp.status === 204) {
+            form.reset();
+            counter.textContent = '0 / 1000';
+            await loadComments();
+        } else {
+            const body = await resp.json().catch(() => ({}));
+            errorBox.textContent = 'Помилка ' + resp.status + ': ' + (body.error || 'невідома помилка');
+        }
+    });
+
+    loadComments();
+</script>
+</body>
+</html>
