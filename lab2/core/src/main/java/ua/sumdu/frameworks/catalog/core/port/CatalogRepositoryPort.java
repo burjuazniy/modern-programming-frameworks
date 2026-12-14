@@ -1,0 +1,15 @@
+package ua.sumdu.frameworks.catalog.core.port;
+
+import ua.sumdu.frameworks.catalog.core.model.Book;
+import ua.sumdu.frameworks.catalog.core.model.Page;
+import ua.sumdu.frameworks.catalog.core.model.PageRequest;
+
+import java.util.Optional;
+
+public interface CatalogRepositoryPort {
+
+    /** Books whose title or author contains {@code query} (case-insensitive); null query means all. */
+    Page<Book> search(String query, PageRequest request);
+
+    Optional<Book> findById(long id);
+}

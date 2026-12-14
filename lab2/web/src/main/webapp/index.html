@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Каталог книг</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+        form, .bar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+        input, select, textarea, button { font: inherit; padding: .35rem .5rem; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+        a { color: #1a5fb4; cursor: pointer; }
+        .error { color: #b00020; min-height: 1.2em; }
+        .comment { border-bottom: 1px solid #eee; padding: .5rem 0; }
+        .meta { color: #666; font-size: .9em; }
+        textarea { width: 100%; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+<h1><a onclick="location.hash = ''">Каталог книг</a></h1>
+<div id="error" class="error"></div>
+
+<section id="list">
+    <form id="search">
+        <input id="q" placeholder="Назва або автор">
+        <select id="sort">
+            <option value="id">за додаванням</option>
+            <option value="title">назва A-Z</option>
+            <option value="-title">назва Z-A</option>
+            <option value="author">автор</option>
+            <option value="-year">спочатку нові</option>
+            <option value="year">спочатку старі</option>
+        </select>
+        <select id="size">
+            <option>5</option>
+            <option selected>10</option>
+            <option>20</option>
+        </select>
+        <button>Шукати</button>
+    </form>
+    <table>
+        <thead><tr><th>#</th><th>Назва</th><th>Автор</th><th>Рік</th></tr></thead>
+        <tbody id="books"></tbody>
+    </table>
+    <div class="bar">
+        <button id="prev">Назад</button>
+        <span id="pageInfo"></span>
+        <button id="next">Далі</button>
+    </div>
+</section>
+
+<section id="book" hidden>
+    <h2 id="title"></h2>
+    <p id="details" class="meta"></p>
+    <h3>Відгуки</h3>
+    <form id="commentForm">
+        <input id="author" placeholder="Ваше ім'я" maxlength="64" required>
+        <textarea id="text" placeholder="Відгук" maxlength="1000" rows="3" required></textarea>
+        <button>Додати відгук</button>
+    </form>
+    <div id="comments"></div>
+</section>
+
+<script>
+    const $ = id => document.getElementById(id);
+    let page = 1;
+
+    async function api(url, options) {
+        const resp = await fetch(url, options);
+        if (resp.status === 204) return null;
+        const body = await resp.json();
+        if (!resp.ok) throw new Error(body.status + " " + body.error + ": " + body.message);
+        return body;
+    }
+
+    function show(err) { $("error").textContent = err ? err.message : ""; }
+
+    async function loadList() {
+        const params = new URLSearchParams({ page, size: $("size").value, sort: $("sort").value });
+        if ($("q").value.trim()) params.set("q", $("q").value.trim());
+        try {
+            const data = await api("/books?" + params);
+            $("books").innerHTML = "";
+            for (const b of data.items) {
+                const tr = document.createElement("tr");
+                tr.innerHTML = "<td></td><td><a></a></td><td></td><td></td>";
+                tr.cells[0].textContent = b.id;
+                tr.cells[1].firstChild.textContent = b.title;
+                tr.cells[1].firstChild.onclick = () => location.hash = "#/books/" + b.id;
+                tr.cells[2].textContent = b.author;
+                tr.cells[3].textContent = b.year;
+                $("books").appendChild(tr);
+            }
+            $("pageInfo").textContent = "Сторінка " + data.page + " з " + Math.max(data.totalPages, 1)
+                + " (знайдено " + data.totalItems + ")";
+            $("prev").disabled = data.page <= 1;
+            $("next").disabled = data.page >= data.totalPages;
+            show(null);
+        } catch (e) { show(e); }
+    }
+
+    async function loadBook(id) {
+        try {
+            const b = await api("/books/" + id);
+            $("title").textContent = b.title;
+            $("details").textContent = b.author + ", " + b.year;
+            $("comments").innerHTML = b.comments.length ? "" : "<p class='meta'>Відгуків ще немає.</p>";
+            for (const c of b.comments) {
+                const div = document.createElement("div");
+                div.className = "comment";
+                div.innerHTML = "<b></b> <span class='meta'></span> <a>видалити</a><div></div>";
+                div.children[0].textContent = c.author;
+                div.children[1].textContent = new Date(c.createdAt).toLocaleString("uk-UA");
+                div.children[2].onclick = () => removeComment(b.id, c.id);
+                div.children[3].textContent = c.text;
+                $("comments").appendChild(div);
+            }
+            show(null);
+        } catch (e) { show(e); }
+    }
+
+    async function removeComment(bookId, commentId) {
+        try {
+            await api("/books/" + bookId + "/comments/" + commentId, { method: "DELETE" });
+            await loadBook(bookId);
+        } catch (e) { show(e); }
+    }
+
+    function route() {
+        const m = location.hash.match(/^#\/books\/(\d+)$/);
+        $("list").hidden = !!m;
+        $("book").hidden = !m;
+        if (m) loadBook(m[1]); else loadList();
+    }
+
+    $("search").onsubmit = e => { e.preventDefault(); page = 1; loadList(); };
+    $("prev").onclick = () => { page--; loadList(); };
+    $("next").onclick = () => { page++; loadList(); };
+    $("commentForm").onsubmit = async e => {
+        e.preventDefault();
+        const id = location.hash.split("/")[2];
+        try {
+            await api("/books/" + id + "/comments", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ author: $("author").value, text: $("text").value })
+            });
+            $("text").value = "";
+            await loadBook(id);
+        } catch (err) { show(err); }
+    };
+    window.onhashchange = route;
+    route();
+</script>
+</body>
+</html>
