@@ -5,6 +5,7 @@ data/
 *.lock.db
 
 *.pdf
+reports/
 
 .idea/
 *.iml
