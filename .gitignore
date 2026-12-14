@@ -4,6 +4,8 @@ data/
 *.trace.db
 *.lock.db
 
+*.pdf
+
 .idea/
 *.iml
 .vscode/

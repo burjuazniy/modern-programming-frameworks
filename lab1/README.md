@@ -93,16 +93,6 @@ lab1/
 14:07:30.316 INFO  [qtp314462083-70] u.s.f.guestbook.CommentsServlet - New comment: id=5, author=Тарас, length=30
 ```
 
-## Скріншоти
-
-Сторінка з відгуками:
-
-![Сторінка](docs/page.png)
-
-Лог про новий запис у консолі:
-
-![Лог](docs/log.png)
-
 ## Відповіді на питання
 
 ### 1. Яка різниця між методами doGet() і doPost() у CommentsServlet?
