@@ -1,5 +1,6 @@
 package ua.sumdu.frameworks.catalog.persistence;
 
+import org.h2.jdbcx.JdbcConnectionPool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ua.sumdu.frameworks.catalog.core.model.Book;
@@ -23,11 +24,12 @@ class JdbcRepositoriesTest {
     private CommentRepositoryPort comments;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         // A fresh named in-memory database per test, seeded with the demo data.
-        var provider = new JdbcPersistenceProvider("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-        books = provider.catalog();
-        comments = provider.comments();
+        var ds = JdbcConnectionPool.create("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
+        new SchemaInitializer(ds).init();
+        books = new JdbcCatalogRepository(ds);
+        comments = new JdbcCommentRepository(ds);
     }
 
     private static PageRequest page(int page, int size, String sort) {

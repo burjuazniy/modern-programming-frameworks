@@ -1,5 +1,6 @@
 package ua.sumdu.frameworks.catalog.persistence;
 
+import org.springframework.stereotype.Repository;
 import ua.sumdu.frameworks.catalog.core.error.DataAccessException;
 import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Page;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+@Repository
 public class JdbcCatalogRepository implements CatalogRepositoryPort {
 
     // Sort columns come from this map only, never from the request text, so ORDER BY cannot be injected.

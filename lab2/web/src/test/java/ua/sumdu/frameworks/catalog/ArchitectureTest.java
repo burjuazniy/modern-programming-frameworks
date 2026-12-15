@@ -30,10 +30,10 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAPackage(PERSISTENCE);
 
     @ArchTest
-    static final ArchRule core_does_not_depend_on_servlet_or_jdbc = noClasses()
+    static final ArchRule core_does_not_depend_on_spring_servlet_or_jdbc = noClasses()
             .that().resideInAPackage(CORE)
             .should().dependOnClassesThat().resideInAnyPackage(
-                    "io.javalin..", "jakarta.servlet..", "java.sql..", "javax.sql..", "org.h2..");
+                    "org.springframework..", "jakarta.servlet..", "java.sql..", "javax.sql..", "org.h2..");
 
     @ArchTest
     static final ArchRule controllers_live_only_in_web = classes()
@@ -41,9 +41,9 @@ class ArchitectureTest {
             .should().resideInAPackage(WEB);
 
     @ArchTest
-    static final ArchRule javalin_is_used_only_in_web = noClasses()
+    static final ArchRule spring_mvc_is_used_only_in_web = noClasses()
             .that().resideOutsideOfPackage(WEB)
-            .should().dependOnClassesThat().resideInAPackage("io.javalin..");
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.web..");
 
     @ArchTest
     static final ArchRule repositories_live_only_in_persistence = classes()

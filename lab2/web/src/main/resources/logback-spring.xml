@@ -2,7 +2,7 @@
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <!-- %rEx prints the root cause first and keeps 8 frames per exception:
-                 the reason of a 5xx stays readable instead of 100 lines of Jetty frames. -->
+                 the reason of a 5xx stays readable instead of 100 lines of server frames. -->
             <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n%rEx{8}</pattern>
         </encoder>
     </appender>

@@ -1,6 +1,5 @@
 package sumdu.edu.ua.web;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
 import ua.sumdu.frameworks.catalog.core.model.Page;
@@ -15,7 +14,6 @@ public final class Json {
     }
 
     /** Body of POST /books/{id}/comments. */
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public record NewComment(String author, String text) {
     }
 

@@ -12,5 +12,5 @@
 
     <artifactId>catalog-core</artifactId>
     <packaging>jar</packaging>
-    <!-- Domain only: no Servlet, JDBC or H2 dependencies on purpose. -->
+    <!-- Domain only: no Spring, Servlet, JDBC or H2 dependencies on purpose. -->
 </project>

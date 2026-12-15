@@ -1,5 +1,6 @@
 package ua.sumdu.frameworks.catalog.persistence;
 
+import org.springframework.stereotype.Repository;
 import ua.sumdu.frameworks.catalog.core.error.DataAccessException;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
 import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+@Repository
 public class JdbcCommentRepository implements CommentRepositoryPort {
 
     private static final String COLUMNS = "id, book_id, author, message, created_at";

@@ -1,5 +1,10 @@
 package ua.sumdu.frameworks.catalog.persistence;
 
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
 import javax.sql.DataSource;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -20,12 +25,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Creates the schema and fills an empty database with demo books and comments. */
-final class SchemaInitializer {
+@Component
+class SchemaInitializer {
 
-    private SchemaInitializer() {
+    private static final Logger log = LoggerFactory.getLogger(SchemaInitializer.class);
+
+    private final DataSource ds;
+
+    SchemaInitializer(DataSource ds) {
+        this.ds = ds;
     }
 
-    static void init(DataSource ds) throws SQLException {
+    @PostConstruct
+    void init() throws SQLException {
         try (Connection c = ds.getConnection()) {
             if (!tableExists(c, "BOOKS")) {
                 try (Statement st = c.createStatement()) {
@@ -39,6 +51,7 @@ final class SchemaInitializer {
             if (isEmpty(c)) {
                 seed(c);
             }
+            log.info("Database ready: {}", c.getMetaData().getURL());
         }
     }
 

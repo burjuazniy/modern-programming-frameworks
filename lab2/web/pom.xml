@@ -19,27 +19,20 @@
             <artifactId>catalog-core</artifactId>
         </dependency>
         <!-- Runtime only: web code cannot even compile against persistence classes,
-             the implementation is found through ServiceLoader. -->
+             component scanning finds the repositories at startup. -->
         <dependency>
             <groupId>ua.sumdu.frameworks</groupId>
             <artifactId>catalog-persistence</artifactId>
             <scope>runtime</scope>
         </dependency>
         <dependency>
-            <groupId>io.javalin</groupId>
-            <artifactId>javalin</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>ch.qos.logback</groupId>
-            <artifactId>logback-classic</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.tngtech.archunit</groupId>
@@ -51,11 +44,19 @@
     <build>
         <plugins>
             <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>sumdu.edu.ua.web.JavalinBookApp</mainClass>
+                    <!-- spring-boot:run starts in web/ by default; ./data belongs in the project root. -->
+                    <workingDirectory>${project.basedir}/..</workingDirectory>
                 </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

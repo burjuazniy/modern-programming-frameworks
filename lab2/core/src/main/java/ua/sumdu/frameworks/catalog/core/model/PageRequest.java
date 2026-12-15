@@ -5,7 +5,6 @@ import ua.sumdu.frameworks.catalog.core.error.ValidationException;
 /** Page number is 1-based; sort is a field name, prefixed with "-" for descending order. */
 public record PageRequest(int page, int size, Sort sort) {
 
-    public static final int DEFAULT_SIZE = 10;
     public static final int MAX_SIZE = 100;
 
     public PageRequest {
