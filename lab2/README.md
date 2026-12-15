@@ -1,6 +1,8 @@
-# Лабораторна робота 2. Трирівнева архітектура (core / persistence / web)
+# Лабораторна робота 3. Каталог книг на Javalin
 
-Каталог книг з відгуками: багатомодульний Maven-проєкт, де доменна логіка (core), доступ до даних через JDBC/H2 (persistence) і HTTP-інтерфейс на Servlet API (web) розділені на окремі модулі. Архітектурні правила перевіряються тестами ArchUnit.
+Гілка `lab3-javalin`: HTTP-рівень (модуль web) проєкту з лабораторної 2 переписано з Servlet API на мікрофреймворк Javalin. Модулі `core` і `persistence` не змінювались. Версія на сервлетах лишається в гілці `main`.
+
+Каталог книг з відгуками: багатомодульний Maven-проєкт, де доменна логіка (core), доступ до даних через JDBC/H2 (persistence) і HTTP-інтерфейс (web) розділені на окремі модулі. Архітектурні правила перевіряються тестами ArchUnit.
 
 ## Версії
 
@@ -8,13 +10,14 @@
 |---|---|
 | JDK | 25 (компіляція з `release` 21) |
 | Maven | 3.9.16 |
-| Jetty (jetty-maven-plugin) | 11.0.26 |
-| jakarta.servlet-api | 5.0.0 (provided) |
+| Javalin | 6.7.0 (вбудований Jetty 11.0.25) |
 | H2 | 2.5.252 |
 | jackson-databind | 2.23.1 |
 | slf4j-api / logback-classic | 2.0.20 / 1.5.38 |
 | JUnit | 6.1.3 |
 | ArchUnit (archunit-junit6) | 1.5.1 |
+
+Javalin 6, а не 7: у версії 7 маршрути задаються в `config.routes` під час створення, а завдання вимагає `app.get()`, `app.post()`, `app.delete()`, `app.before()`, `app.exception()`.
 
 ## Модулі і залежності
 
@@ -22,13 +25,13 @@
 catalog (pom)
 +-- core         (jar)  домен: Book, Comment, Page, PageRequest; порти; сервіси з бізнес-правилами
 +-- persistence  (jar)  JDBC/H2: реалізації портів, схема, демо-дані      depends on: core
-+-- web          (war)  Servlet API: BooksController, JSON, логування      depends on: core (compile),
++-- web          (jar)  Javalin: маршрути, обробники, JSON, логування     depends on: core (compile),
                                                                                       persistence (runtime)
 ```
 
 - `core` не залежить ні від чого, крім JDK.
 - `persistence` залежить лише від `core` і H2.
-- `web` компілюється тільки проти `core`. Модуль `persistence` підключено зі scope `runtime`: він потрапляє у WAR, але класи web не можуть на нього посилатися. Реалізацію портів web отримує через `java.util.ServiceLoader` (інтерфейс `PersistenceProvider` у core, реєстрація в `persistence/src/main/resources/META-INF/services`).
+- `web` компілюється тільки проти `core`. Модуль `persistence` підключено зі scope `runtime`: він є на classpath під час запуску, але класи web не можуть на нього посилатися. Реалізацію портів web отримує через `java.util.ServiceLoader` (інтерфейс `PersistenceProvider` у core, реєстрація в `persistence/src/main/resources/META-INF/services`).
 
 ```
 lab2/
@@ -40,9 +43,13 @@ lab2/
     error/    ValidationException, NotFoundException, BusinessRuleException, DataAccessException
   persistence/src/main/java/ua/sumdu/frameworks/catalog/persistence/
     JdbcPersistenceProvider, JdbcCatalogRepository, JdbcCommentRepository, SchemaInitializer
-  web/src/main/java/ua/sumdu/frameworks/catalog/web/
-    AppInit, BooksController, Json, ApiException
-  web/src/main/webapp/index.html
+  web/src/main/java/sumdu/edu/ua/web/
+    JavalinBookApp   запуск, маршрути, app.before(), app.exception()
+    BooksController  обробники маршрутів (Context)
+    Errors           єдиний формат помилок і їх логування
+    Json             структури JSON-відповідей
+  web/src/main/resources/public/index.html
+  web/src/test/java/sumdu/edu/ua/web/JavalinBookAppTest.java
   web/src/test/java/ua/sumdu/frameworks/catalog/ArchitectureTest.java
 ```
 
@@ -53,17 +60,17 @@ cd lab2
 mvn clean install
 ```
 
-Запускаються модульні тести core і persistence та архітектурні тести ArchUnit (у модулі web, бо лише його тестовий classpath містить усі три модулі).
+Запускаються модульні тести core і persistence, HTTP-тести маршрутів (`JavalinBookAppTest`, справжні запити до застосунку на вільному порту) та архітектурні тести ArchUnit (в модулі web, бо лише його тестовий classpath містить усі три модулі).
 
 ## Запуск
 
 ```
 cd lab2
 mvn install
-mvn -pl web jetty:run
+mvn -pl web exec:java
 ```
 
-Після `Started Server` відкрити http://localhost:8080/ (сторінка каталогу з пошуком, сортуванням, пагінацією і сторінкою книги з відгуками).
+Клас запуску: `sumdu.edu.ua.web.JavalinBookApp`. Порт 8080, інший можна задати через `-Dcatalog.port=...`. Після рядка `Listening on http://localhost:8080/` відкрити http://localhost:8080/ (сторінка каталогу з пошуком, сортуванням, пагінацією і сторінкою книги з відгуками).
 
 У консолі Windows перед запуском варто виконати `chcp 65001`, інакше кирилиця в логах відображається некоректно.
 
@@ -100,21 +107,22 @@ mvn -pl web jetty:run
 
 ## Логування
 
-- `INFO`: створення і видалення відгуку (id, bookId, author, довжина тексту або час створення).
+- `INFO`: кожен HTTP-запит (`app.before()`); створення і видалення відгуку (id, bookId, author, довжина тексту або час створення).
 - `WARN`: кожна відповідь 4xx (код, метод, шлях, причина).
 - `ERROR`: кожна відповідь 5xx разом зі стеком винятку.
 
 Щоб побачити 500, можна запустити застосунок з базою лише для читання і спробувати додати відгук:
 
 ```
-mvn -pl web jetty:run "-Dcatalog.db.url=jdbc:h2:file:./data/catalog;ACCESS_MODE_DATA=r"
+mvn -pl web exec:java "-Dcatalog.db.url=jdbc:h2:file:./data/catalog;ACCESS_MODE_DATA=r"
 ```
 
 ## Правила ArchUnit
 
 - web не залежить від persistence;
-- core не залежить від `jakarta.servlet`, `java.sql`, `javax.sql`, `org.h2`;
-- контролери (`HttpServlet` або `*Controller`) лише у web;
+- core не залежить від `io.javalin`, `jakarta.servlet`, `java.sql`, `javax.sql`, `org.h2`;
+- контролери (`*Controller`) лише у web;
+- Javalin використовується лише у web;
 - DAO і репозиторії (`*Dao`, `*Repository`, реалізації портів) лише у persistence;
 - шари: web і persistence ніхто не використовує, core використовують лише persistence і web;
 - усі конструктори класів core публічні.

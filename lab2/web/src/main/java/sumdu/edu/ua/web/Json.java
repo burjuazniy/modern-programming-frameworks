@@ -1,21 +1,22 @@
-package ua.sumdu.frameworks.catalog.web;
+package sumdu.edu.ua.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.http.HttpServletResponse;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
 import ua.sumdu.frameworks.catalog.core.model.Page;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 
 /** JSON shapes of the API; core records are mapped here so the domain does not dictate the wire format. */
 public final class Json {
 
-    public static final ObjectMapper MAPPER = new ObjectMapper();
-
     private Json() {
+    }
+
+    /** Body of POST /books/{id}/comments. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record NewComment(String author, String text) {
     }
 
     public record CommentView(long id, long bookId, String author, String text, String createdAt) {
@@ -42,13 +43,6 @@ public final class Json {
         static ErrorBody of(int status, String message, String path) {
             return new ErrorBody(status, reason(status), message, path, Instant.now().toString());
         }
-    }
-
-    static void write(HttpServletResponse resp, int status, Object body) throws IOException {
-        resp.setStatus(status);
-        resp.setContentType("application/json");
-        resp.setCharacterEncoding("UTF-8");
-        MAPPER.writeValue(resp.getOutputStream(), body);
     }
 
     static String reason(int status) {
