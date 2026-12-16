@@ -12,4 +12,6 @@ public interface CatalogRepositoryPort {
     Page<Book> search(String query, PageRequest request);
 
     Optional<Book> findById(long id);
+
+    Book add(String title, String author, int year);
 }

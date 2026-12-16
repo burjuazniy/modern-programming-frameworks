@@ -32,6 +32,13 @@ class InMemoryPorts {
         public Optional<Book> findById(long id) {
             return books.stream().filter(b -> b.id() == id).findFirst();
         }
+
+        @Override
+        public Book add(String title, String author, int year) {
+            Book b = new Book(books.size() + 1, title, author, year);
+            books.add(b);
+            return b;
+        }
     }
 
     static class Comments implements CommentRepositoryPort {

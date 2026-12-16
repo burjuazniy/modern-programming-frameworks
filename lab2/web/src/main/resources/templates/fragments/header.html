@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|${title} - #{app.title}|">Page</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<header th:fragment="header">
+    <span class="brand" th:text="#{app.title}">Book catalog</span>
+    <nav class="bar">
+        <a th:href="@{/books}" th:text="#{nav.books}">Books</a>
+        <a th:href="@{/books/add}" th:text="#{nav.add}">Add a book</a>
+    </nav>
+</header>
+</body>
+</html>

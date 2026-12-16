@@ -1,71 +1,77 @@
 package sumdu.edu.ua.web;
 
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
-import ua.sumdu.frameworks.catalog.core.error.ValidationException;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
+import ua.sumdu.frameworks.catalog.core.service.CatalogService;
 import ua.sumdu.frameworks.catalog.core.service.CommentService;
 
-import java.net.URI;
-import java.util.List;
-
-@RestController
+/** Comment forms; HTML forms can send only GET and POST, so the action is part of the path. */
+@Controller
 @RequestMapping("/comments")
 public class CommentsController {
 
     private static final Logger log = LoggerFactory.getLogger(CommentsController.class);
 
     private final CommentService comments;
+    private final CatalogService catalog;
 
-    public CommentsController(CommentService comments) {
+    public CommentsController(CommentService comments, CatalogService catalog) {
         this.comments = comments;
-    }
-
-    @GetMapping
-    List<Json.CommentView> list(@RequestParam long bookId) {
-        return comments.list(bookId).stream().map(Json.CommentView::of).toList();
-    }
-
-    @GetMapping("/{id}")
-    Json.CommentView show(@PathVariable long id) {
-        return Json.CommentView.of(comments.get(id));
+        this.catalog = catalog;
     }
 
     @PostMapping
-    ResponseEntity<Json.CommentView> add(@RequestBody Json.NewComment body) {
-        if (body.bookId() == null) {
-            throw new ValidationException("bookId is required");
+    String add(@RequestParam long bookId, @Valid @ModelAttribute CommentForm commentForm, BindingResult errors,
+               Model model) {
+        if (errors.hasErrors()) {
+            model.addAttribute("book", catalog.get(bookId));
+            model.addAttribute("comments", comments.list(bookId));
+            return "book";
         }
-        Comment c = comments.add(body.bookId(), body.author(), body.text());
+        Comment c = comments.add(bookId, commentForm.getAuthor(), commentForm.getText());
         log.info("Comment created: id={}, bookId={}, author={}, length={}",
                 c.id(), c.bookId(), c.author(), c.text().length());
-        return ResponseEntity.created(URI.create("/comments/" + c.id())).body(Json.CommentView.of(c));
+        return "redirect:/books/" + bookId;
     }
 
-    @PatchMapping("/{id}")
-    Json.CommentView updateText(@PathVariable long id, @RequestBody Json.CommentText body) {
-        Comment c = comments.updateText(id, body.text());
+    @GetMapping("/{id}/edit")
+    String editForm(@PathVariable long id, Model model) {
+        Comment comment = comments.get(id);
+        CommentTextForm form = new CommentTextForm();
+        form.setText(comment.text());
+        model.addAttribute("comment", comment);
+        model.addAttribute("commentTextForm", form);
+        return "comment-form";
+    }
+
+    @PostMapping("/{id}/edit")
+    String edit(@PathVariable long id, @Valid @ModelAttribute CommentTextForm commentTextForm, BindingResult errors,
+                Model model) {
+        if (errors.hasErrors()) {
+            model.addAttribute("comment", comments.get(id));
+            return "comment-form";
+        }
+        Comment c = comments.updateText(id, commentTextForm.getText());
         log.info("Comment changed: id={}, bookId={}, length={}", c.id(), c.bookId(), c.text().length());
-        return Json.CommentView.of(c);
+        return "redirect:/books/" + c.bookId();
     }
 
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable long id) {
+    @PostMapping("/{id}/delete")
+    String delete(@PathVariable long id) {
         Comment c = comments.delete(id);
         log.info("Comment deleted: id={}, bookId={}, author={}, createdAt={}",
                 c.id(), c.bookId(), c.author(), c.createdAt());
+        return "redirect:/books/" + c.bookId();
     }
 }

@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,25 @@ public class JdbcCatalogRepository implements CatalogRepositoryPort {
             }
         } catch (SQLException e) {
             throw new DataAccessException("Book lookup failed", e);
+        }
+    }
+
+    @Override
+    public Book add(String title, String author, int year) {
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "INSERT INTO books (title, author, published_year) VALUES (?, ?, ?)",
+                     Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, title);
+            ps.setString(2, author);
+            ps.setInt(3, year);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                keys.next();
+                return new Book(keys.getLong(1), title, author, year);
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Saving book failed", e);
         }
     }
 

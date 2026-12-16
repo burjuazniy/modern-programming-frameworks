@@ -3,6 +3,7 @@ package ua.sumdu.frameworks.catalog.core.service;
 import org.junit.jupiter.api.Test;
 import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
 import ua.sumdu.frameworks.catalog.core.error.ValidationException;
+import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.PageRequest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,6 +52,23 @@ class CatalogServiceTest {
     @Test
     void bookIdMustBePositive() {
         assertThrows(ValidationException.class, () -> service.get(0));
+    }
+
+    @Test
+    void addStoresTrimmedBook() {
+        Book b = service.add("  Release It! ", " Michael Nygard ", 2018);
+        assertEquals(new Book(3, "Release It!", "Michael Nygard", 2018), b);
+        assertEquals(b, service.get(3));
+    }
+
+    @Test
+    void addValidatesFields() {
+        assertThrows(ValidationException.class, () -> service.add(" ", "Author", 2018));
+        assertThrows(ValidationException.class, () -> service.add("t".repeat(201), "Author", 2018));
+        assertThrows(ValidationException.class, () -> service.add("Title", null, 2018));
+        assertThrows(ValidationException.class, () -> service.add("Title", "Author", 999));
+        assertThrows(ValidationException.class, () -> service.add("Title", "Author", 2101));
+        assertEquals(2, books.books.size());
     }
 
     @Test

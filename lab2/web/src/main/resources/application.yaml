@@ -7,11 +7,18 @@ spring:
     password: ""
   servlet:
     encoding:
-      # Adds charset=UTF-8 to every response, JSON included.
+      # Adds charset=UTF-8 to every response.
       force: true
+  messages:
+    # Unknown languages get messages.properties (Ukrainian) on any machine, not the language of its OS.
+    fallback-to-system-locale: false
 
 server:
   port: 8080
+  servlet:
+    session:
+      # Otherwise the first redirect carries ;jsessionid=... in its URL.
+      tracking-modes: cookie
 
 catalog:
   title: Каталог книг

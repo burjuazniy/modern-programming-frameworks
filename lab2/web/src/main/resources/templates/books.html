@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{books.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{books.title}">Books</h2>
+
+<form class="bar" th:action="@{/books}" method="get">
+    <input name="q" th:value="${q}" th:placeholder="#{books.search.placeholder}">
+    <select name="sort">
+        <option value="id" th:selected="${sort == 'id'}" th:text="#{books.sort.id}">id</option>
+        <option value="title" th:selected="${sort == 'title'}" th:text="#{books.sort.title}">title</option>
+        <option value="author" th:selected="${sort == 'author'}" th:text="#{books.sort.author}">author</option>
+        <option value="-year" th:selected="${sort == '-year'}" th:text="#{books.sort.year}">year</option>
+    </select>
+    <button th:text="#{books.search}">Search</button>
+</form>
+
+<p class="empty" th:if="${books.items.isEmpty()}" th:text="#{books.empty}">No books</p>
+
+<th:block th:unless="${books.items.isEmpty()}">
+    <table>
+        <thead>
+        <tr>
+            <th>#</th>
+            <th th:text="#{bookForm.title}">Title</th>
+            <th th:text="#{bookForm.author}">Author</th>
+            <th th:text="#{bookForm.year}">Year</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="b : ${books.items}">
+            <td th:text="${b.id}">1</td>
+            <td><a th:href="@{/books/{id}(id=${b.id})}" th:text="${b.title}">Clean Code</a></td>
+            <td th:text="${b.author}">Robert C. Martin</td>
+            <td th:text="${b.year}">2008</td>
+        </tr>
+        </tbody>
+    </table>
+    <div class="bar">
+        <a th:if="${books.page > 1}" th:text="#{books.prev}"
+           th:href="@{/books(q=${q}, sort=${sort}, size=${books.size}, page=${books.page - 1})}">Previous</a>
+        <span th:text="#{books.page(${books.page}, ${books.totalPages}, ${books.totalItems})}">Page 1 of 2</span>
+        <a th:if="${books.page < books.totalPages}" th:text="#{books.next}"
+           th:href="@{/books(q=${q}, sort=${sort}, size=${books.size}, page=${books.page + 1})}">Next</a>
+    </div>
+</th:block>
+</body>
+</html>

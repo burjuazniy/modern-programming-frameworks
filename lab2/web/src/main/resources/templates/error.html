@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{error.title(${status})})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{error.title(${status})}">Error 404</h2>
+<p th:text="${#messages.msgOrNull('error.' + status)} ?: #{error.other}">Not found</p>
+<a th:href="@{/books}" th:text="#{error.back}">Back to the books</a>
+</body>
+</html>

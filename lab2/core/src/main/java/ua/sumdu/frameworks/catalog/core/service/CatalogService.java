@@ -13,6 +13,10 @@ public class CatalogService {
 
     public static final List<String> SORT_FIELDS = List.of("id", "title", "author", "year");
     public static final int MAX_QUERY_LENGTH = 100;
+    public static final int MAX_TITLE = 200;
+    public static final int MAX_AUTHOR = 200;
+    public static final int MIN_YEAR = 1000;
+    public static final int MAX_YEAR = 2100;
 
     private final CatalogRepositoryPort books;
 
@@ -32,13 +36,15 @@ public class CatalogService {
     }
 
     public Book get(long id) {
-        return books.findById(positive("id", id)).orElseThrow(() -> new NotFoundException("Book " + id + " not found"));
+        return books.findById(Rules.positive("id", id)).orElseThrow(() -> new NotFoundException("Book " + id + " not found"));
     }
 
-    static long positive(String field, long id) {
-        if (id <= 0) {
-            throw new ValidationException(field + " must be a positive integer");
+    public Book add(String title, String author, int year) {
+        String t = Rules.required("title", title, MAX_TITLE);
+        String a = Rules.required("author", author, MAX_AUTHOR);
+        if (year < MIN_YEAR || year > MAX_YEAR) {
+            throw new ValidationException("year must be between " + MIN_YEAR + " and " + MAX_YEAR);
         }
-        return id;
+        return books.add(t, a, year);
     }
 }

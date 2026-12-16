@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(${book.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<p class="notice" th:if="${added}" th:text="#{book.added}">The book has been added</p>
+
+<h2 th:text="${book.title}">Clean Code</h2>
+<p class="meta" th:text="|${book.author}, ${book.year}|">Robert C. Martin, 2008</p>
+
+<h3 th:text="#{comments.title}">Comments</h3>
+<p class="empty" th:if="${comments.isEmpty()}" th:text="#{comments.empty}">No comments yet</p>
+<div class="comment" th:each="c : ${comments}">
+    <b th:text="${c.author}">Olena</b>
+    <span class="meta" th:text="${#temporals.format(c.createdAt, 'SHORT')}">01.12.26, 10:00</span>
+    <p th:text="${c.text}">Great book</p>
+    <a th:href="@{/comments/{id}/edit(id=${c.id})}" th:text="#{comments.edit}">Edit</a>
+    <form th:action="@{/comments/{id}/delete(id=${c.id})}" method="post">
+        <button class="link" th:text="#{comments.delete}">Delete</button>
+    </form>
+</div>
+
+<form class="form" th:action="@{/comments}" th:object="${commentForm}" method="post" novalidate>
+    <input type="hidden" name="bookId" th:value="${book.id}">
+    <div th:replace="~{fragments/form :: field('author', #{commentForm.author}, ~{:: #author})}">
+        <input id="author" th:field="*{author}" th:errorclass="invalid">
+    </div>
+    <div th:replace="~{fragments/form :: field('text', #{commentForm.text}, ~{:: #text})}">
+        <textarea id="text" th:field="*{text}" th:errorclass="invalid" rows="3"></textarea>
+    </div>
+    <div class="bar">
+        <button th:text="#{comments.add}">Add a comment</button>
+    </div>
+</form>
+</body>
+</html>

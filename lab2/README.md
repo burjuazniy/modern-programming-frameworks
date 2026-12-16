@@ -1,6 +1,6 @@
-# Лабораторна робота 5. Spring MVC
+# Лабораторна робота 6. Шаблонізація з Thymeleaf
 
-Гілка `lab5-spring-mvc`: веб-шар каталогу книг працює на Spring MVC з явною конфігурацією (`WebConfig` з `@EnableWebMvc`), відгуки мають окремий контролер `/comments` з повним CRUD. Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, перехід на Spring Boot в `lab4-spring-boot`.
+Гілка `lab6-thymeleaf`: каталог книг віддає HTML-сторінки, які формує на сервері Thymeleaf, з формами і двома мовами інтерфейсу (українська та англійська). Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, Spring Boot в `lab4-spring-boot`, REST на Spring MVC в `lab5-spring-mvc`.
 
 Каталог книг з відгуками: багатомодульний Maven-проєкт, де доменна логіка (core), доступ до даних через JDBC/H2 (persistence) і HTTP-інтерфейс (web) розділені на окремі модулі. Архітектурні правила перевіряються тестами ArchUnit.
 
@@ -12,6 +12,8 @@
 | Maven | 3.9.16 |
 | Spring Boot | 4.2.0 (Spring Framework 7.1.0) |
 | Tomcat (вбудований) | 11.0.27 |
+| Thymeleaf | 3.1.7 |
+| Hibernate Validator | 9.1.6 |
 | HikariCP | 7.1.0 |
 | H2 | 2.5.252 |
 | Jackson | 3.1.8 |
@@ -49,15 +51,20 @@ lab2/
     CatalogConfig        @Configuration: біни clock, catalogService, commentService
     CatalogProperties    @ConfigurationProperties: секція catalog
     AppInfoService       @Service: дані для /info
-    WebConfig            @Configuration, @EnableWebMvc: статична сторінка, перенаправлення з /
-    BooksController, CommentsController, InfoController   @RestController
-    ApiExceptionHandler  @RestControllerAdvice: єдиний формат помилок
+    WebConfig            @Configuration, @EnableWebMvc: стилі, перенаправлення з /
+    BooksController, CommentsController   @Controller: сторінки і форми
+    BookForm, CommentForm, CommentTextForm   об'єкти форм з правилами перевірки
+    InfoController       @RestController: /info у JSON
+    ErrorPageHandler     @ControllerAdvice: сторінка помилки
     RequestLogFilter     @Component: лог кожного запиту
     BeanReport           @Component: список власних бінів у лозі після старту
     RouteReport          @Component: список маршрутів у лозі після старту
-    Json                 структури JSON-запитів і відповідей
   web/src/main/resources/
-    application.yaml, logback-spring.xml, public/index.html
+    application.yaml, logback-spring.xml
+    messages.properties, messages_en.properties   тексти інтерфейсу
+    templates/            books, book, book-form, comment-form, error
+    templates/fragments/  header (head, заголовок з навігацією), form (поле форми з помилками)
+    static/css/style.css
   web/src/test/java/
     sumdu/edu/ua/web/CatalogApplicationTest, StorageFailureTest
     ua/sumdu/frameworks/catalog/ArchitectureTest
@@ -91,8 +98,16 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar
 ## Spring MVC
 
 - `DispatcherServlet` реєструє Spring Boot на шляху `/`, він приймає всі запити і передає їх методам контролерів.
-- `@EnableWebMvc` у `WebConfig` вимикає автоконфігурацію MVC у Spring Boot, зокрема роздачу статичних файлів і стартову сторінку. Тому `/index.html` і перенаправлення з `/` налаштовано в `WebConfig`.
+- `@EnableWebMvc` у `WebConfig` вимикає автоконфігурацію MVC у Spring Boot, зокрема роздачу статичних файлів і стартову сторінку. Тому `/css/**` і перенаправлення з `/` на `/books` налаштовано в `WebConfig`. Thymeleaf і далі налаштовує Spring Boot.
 - Після старту `RouteReport` виводить у лог шлях `DispatcherServlet` і таблицю маршрутів.
+
+## Мови
+
+Мова береться із заголовка `Accept-Language`, тобто з налаштувань браузера. Для `en` використовується `messages_en.properties`, для всіх інших мов `messages.properties` (українська).
+
+```
+curl -H "Accept-Language: en" http://localhost:8080/books/add
+```
 
 ## Налаштування
 
@@ -117,37 +132,32 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 - Файл: `lab2/data/catalog.mv.db` (відносно каталогу, з якого запущено jar; `spring-boot:run` налаштовано на `lab2`).
 - Схема створюється при старті (`persistence/src/main/resources/db/schema.sql`), порожня база заповнюється 20 книгами і трьома відгуками. Один відгук створено два дні тому, щоб правило 24 годин можна було перевірити одразу.
 
-## Ендпоїнти
+## Сторінки
 
-| Метод | Шлях | Опис | Успіх |
+| Метод | Шлях | Опис | Відповідь |
 |---|---|---|---|
-| GET | `/info` | Назва, налаштування, кількість книг, час роботи | 200 |
-| GET | `/books?q=&page=&size=&sort=` | Список книг: пошук за назвою або автором, сторінки з 1, `size` 1..100, `sort` = `id`, `title`, `author`, `year`, з `-` для спадання | 200 |
-| GET | `/books/{id}` | Книга з відгуками | 200 |
-| GET | `/comments?bookId=` | Відгуки книги, нові зверху | 200 |
-| GET | `/comments/{id}` | Один відгук | 200 |
-| POST | `/comments` | Додати відгук, тіло `{"bookId": 2, "author": "...", "text": "..."}` | 201, `Location` |
-| PATCH | `/comments/{id}` | Змінити текст, тіло `{"text": "..."}` (лише протягом 24 годин після створення) | 200 |
-| DELETE | `/comments/{id}` | Видалити відгук (лише протягом 24 годин після створення) | 204 |
+| GET | `/books?q=&page=&size=&sort=` | Список книг: пошук за назвою або автором, сторінки з 1, `size` 1..100, `sort` = `id`, `title`, `author`, `year`, з `-` для спадання | `books.html` |
+| GET | `/books/add` | Форма нової книги | `book-form.html` |
+| POST | `/books/add` | Додати книгу: `title`, `author`, `year` (1000..2100) | перенаправлення на книгу або форма з помилками |
+| GET | `/books/{id}` | Книга з відгуками і формою відгуку | `book.html` |
+| POST | `/comments` | Додати відгук: `bookId`, `author`, `text` | перенаправлення на книгу або сторінка з помилками |
+| GET, POST | `/comments/{id}/edit` | Змінити текст відгуку (протягом 24 годин) | `comment-form.html`, потім перенаправлення |
+| POST | `/comments/{id}/delete` | Видалити відгук (протягом 24 годин) | перенаправлення на книгу |
+| GET | `/info` | Назва, налаштування, кількість книг, час роботи | JSON |
 
-Усі відповіді API мають `Content-Type: application/json;charset=UTF-8`. Помилки повертаються в одному форматі:
-
-```json
-{"status": 404, "error": "Not Found", "message": "Book 999 not found", "path": "/books/999", "timestamp": "..."}
-```
+Помилки показує сторінка `error.html` мовою користувача, зі статусом:
 
 | Код | Коли |
 |---|---|
-| 400 | Некоректні параметри або тіло: `page < 1`, недодатний `id`, відсутній `bookId`, невідоме поле `sort`, порожній `author`, текст понад 1000 символів, не JSON |
-| 404 | Книги або відгуку не існує |
+| 400 | Некоректні параметри адреси: `page < 1`, недодатний `id`, невідоме поле `sort`, відсутній `bookId` |
+| 404 | Сторінки, книги або відгуку не існує |
 | 405 | Метод не підтримується для цього шляху |
 | 409 | Відгук старший за 24 години і не може бути змінений або видалений |
-| 415 | Тіло запиту не `application/json` |
 | 500 | Збій бази даних або інша внутрішня помилка (деталі лише в лозі) |
 
 ## Логування
 
-- `INFO`: після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення, зміна і видалення відгуку.
+- `INFO`: після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення книги; створення, зміна і видалення відгуку.
 - `WARN`: кожна відповідь 4xx (код, метод, шлях, причина).
 - `ERROR`: кожна відповідь 5xx разом зі стеком винятку.
 

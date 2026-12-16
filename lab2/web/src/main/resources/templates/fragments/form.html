@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Used inside a form with th:object: label and messages of one field; the input itself is passed as a fragment. -->
+<div th:fragment="field(name, label, input)">
+    <label th:for="${name}" th:text="${label}">Label</label>
+    <input th:replace="${input}">
+    <p class="error" th:each="e : ${#fields.errors(name)}" th:text="${e}">Message</p>
+</div>
+</body>
+</html>

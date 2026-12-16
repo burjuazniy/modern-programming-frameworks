@@ -1,9 +1,9 @@
 package sumdu.edu.ua.web;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -15,17 +15,22 @@ import org.springframework.stereotype.Repository;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.DispatcherServlet;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import ua.sumdu.frameworks.catalog.core.port.CatalogRepositoryPort;
 import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
 
+import java.io.InputStream;
 import java.net.http.HttpResponse;
 import java.time.Clock;
+import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static sumdu.edu.ua.web.ApiClient.assertError;
-import static sumdu.edu.ua.web.ApiClient.json;
+import static sumdu.edu.ua.web.PageClient.location;
 
 /** The whole context on a random port with in-memory H2. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -40,8 +45,13 @@ class CatalogApplicationTest {
     @Autowired
     private ConfigurableApplicationContext context;
 
-    private HttpResponse<String> send(String method, String path, String body) throws Exception {
-        return new ApiClient(port).send(method, path, body);
+    private PageClient uk;
+    private PageClient en;
+
+    @BeforeEach
+    void openBrowsers() {
+        uk = new PageClient(port, "uk-UA,uk;q=0.9,en;q=0.5");
+        en = new PageClient(port, "en-US,en;q=0.9");
     }
 
     @Test
@@ -70,65 +80,113 @@ class CatalogApplicationTest {
 
     @Test
     void infoShowsValuesFromConfiguration() throws Exception {
-        JsonNode body = json(send("GET", "/info", null));
+        JsonNode body = new JsonMapper().readTree(uk.get("/info").body());
         assertEquals("book-catalog", body.get("name").asString());
         assertEquals("Каталог книг", body.get("title").asString());
         assertEquals(4, body.get("defaultPageSize").asInt());
-        assertEquals(20, body.get("books").asInt());
+    }
+
+    @Test
+    void rootLeadsToBooksAndStylesAreServed() throws Exception {
+        assertTrue(location(uk.get("/")).endsWith("/books"));
+        assertEquals(200, uk.get("/css/style.css").statusCode());
     }
 
     @Test
     void listsBooksWithSearchSortAndPaging() throws Exception {
-        HttpResponse<String> r = send("GET", "/books?q=martin&size=3&sort=-year", null);
+        HttpResponse<String> r = uk.get("/books?q=martin&size=3&sort=-year");
         assertEquals(200, r.statusCode());
-        assertEquals(ApiClient.JSON_UTF8, ApiClient.contentType(r));
-        JsonNode body = json(r);
-        assertEquals(3, body.get("items").size());
-        assertEquals(5, body.get("totalItems").asInt());
-        assertEquals("-year", body.get("sort").asString());
+        assertEquals("text/html;charset=utf-8",
+                r.headers().firstValue("Content-Type").orElseThrow().toLowerCase().replace(" ", ""));
+        assertContains(r, "Clean Architecture", "Сторінка 1 з 2, знайдено: 5",
+                "/books?q=martin&amp;sort=-year&amp;size=3&amp;page=2", "<header>");
+        assertFalse(r.body().contains("Немає книг"));
     }
 
     @Test
-    void emptyPagingParametersFallBackToConfiguredDefaults() throws Exception {
-        JsonNode body = json(send("GET", "/books?q=&page=&size=&sort=", null));
-        assertEquals(1, body.get("page").asInt());
-        assertEquals(4, body.get("size").asInt());
-        assertEquals("id", body.get("sort").asString());
+    void pageSizeDefaultsToConfiguredValue() throws Exception {
+        assertContains(uk.get("/books?q=robert&page=&size=&sort="), "/books/1\"");
+        assertEquals(4, uk.get("/books").body().split("href=\"/books/[0-9]").length - 1);
     }
 
     @Test
-    void showsBookWithComments() throws Exception {
-        JsonNode body = json(send("GET", "/books/1", null));
-        assertEquals("Clean Code", body.get("title").asString());
-        assertEquals(2, body.get("comments").size());
+    void emptyListShowsMessageInsteadOfTable() throws Exception {
+        HttpResponse<String> r = uk.get("/books?q=nosuchbook");
+        assertContains(r, "Немає книг");
+        assertFalse(r.body().contains("<table"));
+        assertContains(en.get("/books?q=nosuchbook"), "No books");
     }
 
     @Test
-    void createsReadsUpdatesAndDeletesComment() throws Exception {
-        HttpResponse<String> created = send("POST", "/comments",
-                "{\"bookId\":2,\"author\":\"Тарас\",\"text\":\"Корисна книга\",\"unknown\":1}");
-        assertEquals(201, created.statusCode(), created.body());
-        assertEquals("Тарас", json(created).get("author").asString());
+    void languageFollowsAcceptLanguage() throws Exception {
+        assertContains(uk.get("/books/add"), "lang=\"uk\"", "Нова книга", "Рік видання");
+        assertContains(en.get("/books/add"), "lang=\"en\"", "New book", "Year");
+        assertContains(new PageClient(port, "de").get("/books/add"), "lang=\"uk\"");
+    }
 
-        String location = created.headers().firstValue("Location").orElseThrow();
-        assertEquals("Корисна книга", json(send("GET", location, null)).get("text").asString());
+    @Test
+    void bothLanguagesHaveTheSameKeys() throws Exception {
+        assertEquals(keys("/messages.properties"), keys("/messages_en.properties"));
+    }
 
-        HttpResponse<String> changed = send("PATCH", location, "{\"text\":\"Дуже корисна книга\"}");
-        assertEquals(200, changed.statusCode(), changed.body());
-        JsonNode list = json(send("GET", "/comments?bookId=2", null));
-        assertEquals(1, list.size());
-        assertEquals("Дуже корисна книга", list.get(0).get("text").asString());
+    @Test
+    void addsBookAndShowsItOnce() throws Exception {
+        String page = location(uk.post("/books/add", "title", " Кобзар ", "author", "Тарас Шевченко", "year", "1840"));
+        assertContains(uk.get(page), "<h2>Кобзар</h2>", "Тарас Шевченко, 1840", "Книгу додано");
+        assertFalse(uk.get(page).body().contains("Книгу додано"));
+        assertContains(uk.get("/books?q=кобзар"), page);
+    }
 
-        HttpResponse<String> deleted = send("DELETE", location, null);
-        assertEquals(204, deleted.statusCode());
-        assertEquals("", deleted.body());
-        assertError(404, send("DELETE", location, null));
+    @Test
+    void invalidBookKeepsInputAndShowsLocalizedErrors() throws Exception {
+        HttpResponse<String> r = uk.post("/books/add", "title", "Draft", "author", "", "year", "abc");
+        assertEquals(200, r.statusCode());
+        assertContains(r, "value=\"Draft\"", "value=\"abc\"", "class=\"invalid\"",
+                "Заповніть поле &quot;Автор&quot;", "&quot;Рік видання&quot;: введіть ціле число");
+        assertContains(en.post("/books/add", "title", "", "author", "a".repeat(201), "year", "999"),
+                "Fill in the &quot;Title&quot; field", "&quot;Author&quot;: at most 200 characters",
+                "&quot;Year&quot;: at least 1000");
+        assertContains(uk.get("/books?q=draft"), "Немає книг");
+    }
+
+    @Test
+    void userTextIsEscaped() throws Exception {
+        String page = location(uk.post("/books/add", "title", "<script>x</script>", "author", "a", "year", "2000"));
+        HttpResponse<String> r = uk.get(page);
+        assertContains(r, "&lt;script&gt;x&lt;/script&gt;");
+        assertFalse(r.body().contains("<script>"));
+    }
+
+    @Test
+    void createsChangesAndDeletesComment() throws Exception {
+        assertTrue(location(uk.post("/comments", "bookId", "2", "author", "Тарас", "text", "Корисна книга"))
+                .endsWith("/books/2"));
+        HttpResponse<String> book = uk.get("/books/2");
+        assertContains(book, "Тарас", "Корисна книга");
+        Matcher m = Pattern.compile("/comments/(\\d+)/edit").matcher(book.body());
+        assertTrue(m.find());
+        String comment = "/comments/" + m.group(1);
+
+        assertContains(uk.get(comment + "/edit"), "Корисна книга</textarea>");
+        assertContains(uk.post(comment + "/edit", "text", " "), "Заповніть поле &quot;Відгук&quot;");
+        location(uk.post(comment + "/edit", "text", "Дуже корисна"));
+        assertContains(uk.get("/books/2"), "Дуже корисна");
+
+        location(uk.post(comment + "/delete"));
+        assertContains(uk.get("/books/2"), "Відгуків ще немає");
+        assertError(404, uk.post(comment + "/delete"), "не знайдено");
+    }
+
+    @Test
+    void invalidCommentKeepsBookPage() throws Exception {
+        assertContains(uk.post("/comments", "bookId", "1", "author", "", "text", "Чернетка"),
+                "<h2>Clean Code</h2>", "Andrii", "Заповніть поле &quot;Ваше ім&#39;я&quot;", "Чернетка</textarea>");
     }
 
     @Test
     void oldCommentCannotBeChangedOrDeleted() throws Exception {
-        assertError(409, send("PATCH", "/comments/1", "{\"text\":\"x\"}"));
-        assertError(409, send("DELETE", "/comments/1", null));
+        assertError(409, uk.post("/comments/1/edit", "text", "x"), "старший за 24 години");
+        assertError(409, en.post("/comments/1/delete"), "older than 24 hours");
     }
 
     @ParameterizedTest
@@ -139,33 +197,32 @@ class CatalogApplicationTest {
             "GET, /books/abc, 400",
             "GET, /books/0, 400",
             "GET, /books/999, 404",
+            "GET, /comments/999/edit, 404",
             "GET, /nothing, 404",
             "PUT, /books, 405",
-            "GET, /comments, 400",
-            "GET, /comments?bookId=999, 404",
-            "GET, /comments/0, 400",
-            "GET, /comments/999, 404",
-            "DELETE, /comments/999, 404",
+            "POST, /comments, 400",
     })
-    void clientErrorsUseTheCommonFormat(String method, String path, int status) throws Exception {
-        assertError(status, send(method, path, null));
+    void clientErrorsShowTheErrorPage(String method, String path, int status) throws Exception {
+        assertError(status, uk.send(method, path), "До списку книг");
+        assertError(status, en.send(method, path), "Back to the books");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", "null", "[]", "not json", "{}",
-            "{\"author\":\"a\",\"text\":\"x\"}", "{\"bookId\":\"two\",\"author\":\"a\",\"text\":\"x\"}",
-            "{\"bookId\":2,\"author\":\"\",\"text\":\"x\"}"})
-    void badCommentBodyIs400(String body) throws Exception {
-        assertError(400, send("POST", "/comments", body));
+    private static void assertError(int status, HttpResponse<String> r, String text) {
+        assertEquals(status, r.statusCode(), r.body());
+        assertContains(r, " " + status + "</h2>", text);
     }
 
-    @Test
-    void servesTheWebPage() throws Exception {
-        HttpResponse<String> root = send("GET", "/", null);
-        assertEquals(302, root.statusCode());
+    private static void assertContains(HttpResponse<String> r, String... parts) {
+        for (String part : parts) {
+            assertTrue(r.body().contains(part), () -> "No [" + part + "] in:\n" + r.body());
+        }
+    }
 
-        HttpResponse<String> r = send("GET", root.headers().firstValue("Location").orElseThrow(), null);
-        assertEquals(200, r.statusCode());
-        assertTrue(r.body().contains("Каталог книг"));
+    private static Set<Object> keys(String resource) throws Exception {
+        Properties p = new Properties();
+        try (InputStream in = CatalogApplicationTest.class.getResourceAsStream(resource)) {
+            p.load(in);
+        }
+        return p.keySet();
     }
 }

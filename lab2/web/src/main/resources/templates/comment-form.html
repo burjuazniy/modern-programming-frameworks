@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{comments.edit.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{comments.edit.title}">Edit the comment</h2>
+<p class="meta" th:text="${comment.author}">Olena</p>
+
+<form class="form" th:action="@{/comments/{id}/edit(id=${comment.id})}" th:object="${commentTextForm}" method="post"
+      novalidate>
+    <div th:replace="~{fragments/form :: field('text', #{commentTextForm.text}, ~{:: #text})}">
+        <textarea id="text" th:field="*{text}" th:errorclass="invalid" rows="3"></textarea>
+    </div>
+    <div class="bar">
+        <button th:text="#{form.save}">Save</button>
+        <a th:href="@{/books/{id}(id=${comment.bookId})}" th:text="#{form.cancel}">Cancel</a>
+    </div>
+</form>
+</body>
+</html>

@@ -67,6 +67,13 @@ class JdbcRepositoriesTest {
     }
 
     @Test
+    void addsBook() {
+        Book saved = books.add("Кобзар", "Тарас Шевченко", 1840);
+        assertEquals(saved, books.findById(saved.id()).orElseThrow());
+        assertEquals(21, books.search(null, page(1, 1, "id")).totalItems());
+    }
+
+    @Test
     void createsReadsUpdatesAndDeletesComments() {
         Book book = books.search("legacy", page(1, 1, "id")).items().get(0);
         Instant at = Instant.parse("2026-12-14T10:15:30Z");

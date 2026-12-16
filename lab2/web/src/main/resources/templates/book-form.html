@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{form.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{form.title}">New book</h2>
+
+<form class="form" th:action="@{/books/add}" th:object="${bookForm}" method="post" novalidate>
+    <div th:replace="~{fragments/form :: field('title', #{bookForm.title}, ~{:: #title})}">
+        <input id="title" th:field="*{title}" th:errorclass="invalid">
+    </div>
+    <div th:replace="~{fragments/form :: field('author', #{bookForm.author}, ~{:: #author})}">
+        <input id="author" th:field="*{author}" th:errorclass="invalid">
+    </div>
+    <div th:replace="~{fragments/form :: field('year', #{bookForm.year}, ~{:: #year})}">
+        <input id="year" th:field="*{year}" th:errorclass="invalid" inputmode="numeric">
+    </div>
+    <div class="bar">
+        <button th:text="#{form.add}">Add</button>
+        <a th:href="@{/books}" th:text="#{form.cancel}">Cancel</a>
+    </div>
+</form>
+</body>
+</html>

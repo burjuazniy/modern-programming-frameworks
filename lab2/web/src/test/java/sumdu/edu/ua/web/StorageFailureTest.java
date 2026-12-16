@@ -10,7 +10,9 @@ import ua.sumdu.frameworks.catalog.core.port.CatalogRepositoryPort;
 import java.net.http.HttpResponse;
 import java.sql.SQLException;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -28,8 +30,9 @@ class StorageFailureTest {
     @Test
     void storageFailureIs500WithoutInternals() throws Exception {
         when(books.search(any(), any())).thenThrow(new DataAccessException("secret table name", new SQLException("down")));
-        HttpResponse<String> r = new ApiClient(port).send("GET", "/books", null);
-        ApiClient.assertError(500, r);
+        HttpResponse<String> r = new PageClient(port, "uk").get("/books");
+        assertEquals(500, r.statusCode());
+        assertTrue(r.body().contains("Внутрішня помилка сервера"), r.body());
         assertFalse(r.body().contains("secret"));
     }
 }
