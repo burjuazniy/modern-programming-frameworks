@@ -13,8 +13,12 @@ public final class Json {
     private Json() {
     }
 
-    /** Body of POST /books/{id}/comments. */
-    public record NewComment(String author, String text) {
+    /** Body of POST /comments. */
+    public record NewComment(Long bookId, String author, String text) {
+    }
+
+    /** Body of PATCH /comments/{id}. */
+    public record CommentText(String text) {
     }
 
     public record CommentView(long id, long bookId, String author, String text, String createdAt) {
@@ -49,6 +53,7 @@ public final class Json {
             case 404 -> "Not Found";
             case 405 -> "Method Not Allowed";
             case 409 -> "Conflict";
+            case 415 -> "Unsupported Media Type";
             case 500 -> "Internal Server Error";
             default -> "HTTP " + status;
         };

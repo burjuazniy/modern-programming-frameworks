@@ -37,33 +37,53 @@ class CommentServiceTest {
     @Test
     void deletesCommentYoungerThan24Hours() {
         Comment c = stored(Duration.ofHours(23).plusMinutes(59));
-        service.delete(1, c.id());
+        service.delete(c.id());
         assertTrue(store.findById(c.id()).isEmpty());
     }
 
     @Test
     void deletesCommentExactly24HoursOld() {
         Comment c = stored(Duration.ofHours(24));
-        service.delete(1, c.id());
+        service.delete(c.id());
         assertTrue(store.findById(c.id()).isEmpty());
     }
 
     @Test
     void refusesToDeleteCommentOlderThan24Hours() {
         Comment c = stored(Duration.ofHours(24).plusSeconds(1));
-        assertThrows(BusinessRuleException.class, () -> service.delete(1, c.id()));
+        assertThrows(BusinessRuleException.class, () -> service.delete(c.id()));
         assertTrue(store.findById(c.id()).isPresent());
     }
 
     @Test
     void deleteOfUnknownCommentIsNotFound() {
-        assertThrows(NotFoundException.class, () -> service.delete(1, 42));
+        assertThrows(NotFoundException.class, () -> service.delete(42));
     }
 
     @Test
-    void deleteThroughAnotherBookIsNotFound() {
-        Comment c = stored(Duration.ofMinutes(5));
-        assertThrows(NotFoundException.class, () -> service.delete(2, c.id()));
+    void updatesTextAndKeepsTheRest() {
+        Comment c = stored(Duration.ofHours(1));
+        Comment changed = service.updateText(c.id(), "  Even better ");
+        assertEquals(new Comment(c.id(), 1, "Olena", "Even better", c.createdAt()), changed);
+        assertEquals(changed, service.get(c.id()));
+    }
+
+    @Test
+    void refusesToUpdateOldUnknownOrEmpty() {
+        long old = stored(Duration.ofHours(25)).id();
+        long fresh = stored(Duration.ofHours(1)).id();
+        assertThrows(BusinessRuleException.class, () -> service.updateText(old, "text"));
+        assertThrows(NotFoundException.class, () -> service.updateText(42, "text"));
+        assertThrows(ValidationException.class, () -> service.updateText(fresh, " "));
+        assertEquals("Great book", service.get(fresh).text());
+    }
+
+    @Test
+    void idsMustBePositive() {
+        assertThrows(ValidationException.class, () -> service.get(0));
+        assertThrows(ValidationException.class, () -> service.delete(-1));
+        assertThrows(ValidationException.class, () -> service.list(0));
+        assertThrows(ValidationException.class, () -> service.add(0, "Olena", "text"));
     }
 
     @Test

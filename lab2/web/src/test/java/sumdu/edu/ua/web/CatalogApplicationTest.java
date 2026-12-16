@@ -7,10 +7,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletRegistrationBean;
+import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Repository;
 import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.DispatcherServlet;
 import tools.jackson.databind.JsonNode;
 import ua.sumdu.frameworks.catalog.core.port.CatalogRepositoryPort;
 import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
@@ -59,6 +62,13 @@ class CatalogApplicationTest {
     }
 
     @Test
+    void dispatcherServletIsRegisteredAndWebConfigReplacesBootMvcSetup() {
+        assertEquals(1, context.getBeansOfType(DispatcherServlet.class).size());
+        assertEquals(Set.of("/"), Set.copyOf(context.getBean(DispatcherServletRegistrationBean.class).getUrlMappings()));
+        assertEquals(0, context.getBeanNamesForType(WebMvcAutoConfiguration.class).length);
+    }
+
+    @Test
     void infoShowsValuesFromConfiguration() throws Exception {
         JsonNode body = json(send("GET", "/info", null));
         assertEquals("book-catalog", body.get("name").asString());
@@ -94,20 +104,31 @@ class CatalogApplicationTest {
     }
 
     @Test
-    void createsAndDeletesComment() throws Exception {
-        HttpResponse<String> created = send("POST", "/books/2/comments",
-                "{\"author\":\"Тарас\",\"text\":\"Корисна книга\",\"unknown\":1}");
+    void createsReadsUpdatesAndDeletesComment() throws Exception {
+        HttpResponse<String> created = send("POST", "/comments",
+                "{\"bookId\":2,\"author\":\"Тарас\",\"text\":\"Корисна книга\",\"unknown\":1}");
         assertEquals(201, created.statusCode(), created.body());
         assertEquals("Тарас", json(created).get("author").asString());
 
         String location = created.headers().firstValue("Location").orElseThrow();
-        assertEquals(204, send("DELETE", location, null).statusCode());
+        assertEquals("Корисна книга", json(send("GET", location, null)).get("text").asString());
+
+        HttpResponse<String> changed = send("PATCH", location, "{\"text\":\"Дуже корисна книга\"}");
+        assertEquals(200, changed.statusCode(), changed.body());
+        JsonNode list = json(send("GET", "/comments?bookId=2", null));
+        assertEquals(1, list.size());
+        assertEquals("Дуже корисна книга", list.get(0).get("text").asString());
+
+        HttpResponse<String> deleted = send("DELETE", location, null);
+        assertEquals(204, deleted.statusCode());
+        assertEquals("", deleted.body());
         assertError(404, send("DELETE", location, null));
     }
 
     @Test
-    void oldCommentCannotBeDeleted() throws Exception {
-        assertError(409, send("DELETE", "/books/1/comments/1", null));
+    void oldCommentCannotBeChangedOrDeleted() throws Exception {
+        assertError(409, send("PATCH", "/comments/1", "{\"text\":\"x\"}"));
+        assertError(409, send("DELETE", "/comments/1", null));
     }
 
     @ParameterizedTest
@@ -120,20 +141,30 @@ class CatalogApplicationTest {
             "GET, /books/999, 404",
             "GET, /nothing, 404",
             "PUT, /books, 405",
+            "GET, /comments, 400",
+            "GET, /comments?bookId=999, 404",
+            "GET, /comments/0, 400",
+            "GET, /comments/999, 404",
+            "DELETE, /comments/999, 404",
     })
     void clientErrorsUseTheCommonFormat(String method, String path, int status) throws Exception {
         assertError(status, send(method, path, null));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "null", "[]", "not json", "{}", "{\"author\":\"\",\"text\":\"x\"}"})
+    @ValueSource(strings = {"", "null", "[]", "not json", "{}",
+            "{\"author\":\"a\",\"text\":\"x\"}", "{\"bookId\":\"two\",\"author\":\"a\",\"text\":\"x\"}",
+            "{\"bookId\":2,\"author\":\"\",\"text\":\"x\"}"})
     void badCommentBodyIs400(String body) throws Exception {
-        assertError(400, send("POST", "/books/2/comments", body));
+        assertError(400, send("POST", "/comments", body));
     }
 
     @Test
     void servesTheWebPage() throws Exception {
-        HttpResponse<String> r = send("GET", "/", null);
+        HttpResponse<String> root = send("GET", "/", null);
+        assertEquals(302, root.statusCode());
+
+        HttpResponse<String> r = send("GET", root.headers().firstValue("Location").orElseThrow(), null);
         assertEquals(200, r.statusCode());
         assertTrue(r.body().contains("Каталог книг"));
     }

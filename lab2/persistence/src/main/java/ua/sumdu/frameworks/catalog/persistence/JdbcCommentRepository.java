@@ -81,6 +81,18 @@ public class JdbcCommentRepository implements CommentRepositoryPort {
     }
 
     @Override
+    public boolean updateText(long id, String text) {
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement("UPDATE comments SET message = ? WHERE id = ?")) {
+            ps.setString(1, text);
+            ps.setLong(2, id);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new DataAccessException("Updating comment failed", e);
+        }
+    }
+
+    @Override
     public boolean delete(long id) {
         try (Connection c = ds.getConnection();
              PreparedStatement ps = c.prepareStatement("DELETE FROM comments WHERE id = ?")) {

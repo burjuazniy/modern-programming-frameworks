@@ -48,7 +48,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler
     ResponseEntity<Json.ErrorBody> badBody(HttpMessageNotReadableException e, HttpServletRequest req) {
-        return client(400, "Body must be a JSON object with author and text", req);
+        return client(400, "Body must be a JSON object with fields of the right type", req);
     }
 
     @ExceptionHandler

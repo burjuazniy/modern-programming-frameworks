@@ -49,6 +49,11 @@ class CatalogServiceTest {
     }
 
     @Test
+    void bookIdMustBePositive() {
+        assertThrows(ValidationException.class, () -> service.get(0));
+    }
+
+    @Test
     void pageRequestValidatesPageAndSize() {
         assertThrows(ValidationException.class, () -> new PageRequest(0, 10, PageRequest.Sort.parse("id")));
         assertThrows(ValidationException.class, () -> new PageRequest(1, 0, PageRequest.Sort.parse("id")));

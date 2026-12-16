@@ -15,5 +15,9 @@ public interface CommentRepositoryPort {
 
     Comment add(long bookId, String author, String text, Instant createdAt);
 
+    /** Returns false when there is no such comment. */
+    boolean updateText(long id, String text);
+
+    /** Returns false when there is no such comment. */
     boolean delete(long id);
 }

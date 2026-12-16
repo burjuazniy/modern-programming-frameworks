@@ -1,6 +1,6 @@
-# Лабораторна робота 4. Spring Core і Spring Boot
+# Лабораторна робота 5. Spring MVC
 
-Гілка `lab4-spring-boot`: каталог книг з попередніх лабораторних переведено на Spring Boot. Об'єкти створює і з'єднує IoC-контейнер Spring, параметри винесено в `application.yaml`. Попередні версії: сервлети в гілці `main`, Javalin в гілці `lab3-javalin`.
+Гілка `lab5-spring-mvc`: веб-шар каталогу книг працює на Spring MVC з явною конфігурацією (`WebConfig` з `@EnableWebMvc`), відгуки мають окремий контролер `/comments` з повним CRUD. Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, перехід на Spring Boot в `lab4-spring-boot`.
 
 Каталог книг з відгуками: багатомодульний Maven-проєкт, де доменна логіка (core), доступ до даних через JDBC/H2 (persistence) і HTTP-інтерфейс (web) розділені на окремі модулі. Архітектурні правила перевіряються тестами ArchUnit.
 
@@ -49,10 +49,12 @@ lab2/
     CatalogConfig        @Configuration: біни clock, catalogService, commentService
     CatalogProperties    @ConfigurationProperties: секція catalog
     AppInfoService       @Service: дані для /info
-    BooksController, InfoController   @RestController
+    WebConfig            @Configuration, @EnableWebMvc: статична сторінка, перенаправлення з /
+    BooksController, CommentsController, InfoController   @RestController
     ApiExceptionHandler  @RestControllerAdvice: єдиний формат помилок
     RequestLogFilter     @Component: лог кожного запиту
     BeanReport           @Component: список власних бінів у лозі після старту
+    RouteReport          @Component: список маршрутів у лозі після старту
     Json                 структури JSON-запитів і відповідей
   web/src/main/resources/
     application.yaml, logback-spring.xml, public/index.html
@@ -86,6 +88,12 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar
 
 Після рядка `Started CatalogApplication` відкрити http://localhost:8080/. У консолі Windows перед запуском варто виконати `chcp 65001`, інакше кирилиця в логах відображається некоректно.
 
+## Spring MVC
+
+- `DispatcherServlet` реєструє Spring Boot на шляху `/`, він приймає всі запити і передає їх методам контролерів.
+- `@EnableWebMvc` у `WebConfig` вимикає автоконфігурацію MVC у Spring Boot, зокрема роздачу статичних файлів і стартову сторінку. Тому `/index.html` і перенаправлення з `/` налаштовано в `WebConfig`.
+- Після старту `RouteReport` виводить у лог шлях `DispatcherServlet` і таблицю маршрутів.
+
 ## Налаштування
 
 Файл `web/src/main/resources/application.yaml`:
@@ -116,9 +124,11 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 | GET | `/info` | Назва, налаштування, кількість книг, час роботи | 200 |
 | GET | `/books?q=&page=&size=&sort=` | Список книг: пошук за назвою або автором, сторінки з 1, `size` 1..100, `sort` = `id`, `title`, `author`, `year`, з `-` для спадання | 200 |
 | GET | `/books/{id}` | Книга з відгуками | 200 |
-| GET | `/books/{id}/comments` | Відгуки книги, нові зверху | 200 |
-| POST | `/books/{id}/comments` | Додати відгук, тіло `{"author": "...", "text": "..."}` | 201, `Location` |
-| DELETE | `/books/{id}/comments/{commentId}` | Видалити відгук (лише протягом 24 годин після створення) | 204 |
+| GET | `/comments?bookId=` | Відгуки книги, нові зверху | 200 |
+| GET | `/comments/{id}` | Один відгук | 200 |
+| POST | `/comments` | Додати відгук, тіло `{"bookId": 2, "author": "...", "text": "..."}` | 201, `Location` |
+| PATCH | `/comments/{id}` | Змінити текст, тіло `{"text": "..."}` (лише протягом 24 годин після створення) | 200 |
+| DELETE | `/comments/{id}` | Видалити відгук (лише протягом 24 годин після створення) | 204 |
 
 Усі відповіді API мають `Content-Type: application/json;charset=UTF-8`. Помилки повертаються в одному форматі:
 
@@ -128,15 +138,16 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 
 | Код | Коли |
 |---|---|
-| 400 | Некоректні параметри або тіло: `page < 1`, невідоме поле `sort`, порожній `author`, текст понад 1000 символів, не JSON |
+| 400 | Некоректні параметри або тіло: `page < 1`, недодатний `id`, відсутній `bookId`, невідоме поле `sort`, порожній `author`, текст понад 1000 символів, не JSON |
 | 404 | Книги або відгуку не існує |
 | 405 | Метод не підтримується для цього шляху |
-| 409 | Відгук старший за 24 години і не може бути видалений |
+| 409 | Відгук старший за 24 години і не може бути змінений або видалений |
+| 415 | Тіло запиту не `application/json` |
 | 500 | Збій бази даних або інша внутрішня помилка (деталі лише в лозі) |
 
 ## Логування
 
-- `INFO`: після старту список власних бінів і їхніх залежностей; кожен HTTP-запит; створення і видалення відгуку.
+- `INFO`: після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення, зміна і видалення відгуку.
 - `WARN`: кожна відповідь 4xx (код, метод, шлях, причина).
 - `ERROR`: кожна відповідь 5xx разом зі стеком винятку.
 

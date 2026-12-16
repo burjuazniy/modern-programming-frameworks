@@ -67,7 +67,7 @@ class JdbcRepositoriesTest {
     }
 
     @Test
-    void addsListsAndDeletesComments() {
+    void createsReadsUpdatesAndDeletesComments() {
         Book book = books.search("legacy", page(1, 1, "id")).items().get(0);
         Instant at = Instant.parse("2026-12-14T10:15:30Z");
         Comment saved = comments.add(book.id(), "Тарас", "Корисна книга", at);
@@ -77,7 +77,12 @@ class JdbcRepositoriesTest {
         assertEquals(at, read.createdAt());
         assertEquals(List.of(saved.id()), comments.findByBook(book.id()).stream().map(Comment::id).toList());
 
+        assertTrue(comments.updateText(saved.id(), "Дуже корисна книга"));
+        assertEquals(new Comment(saved.id(), book.id(), "Тарас", "Дуже корисна книга", at),
+                comments.findById(saved.id()).orElseThrow());
+
         assertTrue(comments.delete(saved.id()));
+        assertFalse(comments.updateText(saved.id(), "text"));
         assertFalse(comments.delete(saved.id()));
         assertTrue(comments.findById(saved.id()).isEmpty());
     }

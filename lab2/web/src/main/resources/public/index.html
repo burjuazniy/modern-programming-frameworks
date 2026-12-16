@@ -108,20 +108,34 @@
             for (const c of b.comments) {
                 const div = document.createElement("div");
                 div.className = "comment";
-                div.innerHTML = "<b></b> <span class='meta'></span> <a>видалити</a><div></div>";
+                div.innerHTML = "<b></b> <span class='meta'></span> <a>змінити</a> <a>видалити</a><div></div>";
                 div.children[0].textContent = c.author;
                 div.children[1].textContent = new Date(c.createdAt).toLocaleString("uk-UA");
-                div.children[2].onclick = () => removeComment(b.id, c.id);
-                div.children[3].textContent = c.text;
+                div.children[2].onclick = () => editComment(b.id, c);
+                div.children[3].onclick = () => removeComment(b.id, c.id);
+                div.children[4].textContent = c.text;
                 $("comments").appendChild(div);
             }
             show(null);
         } catch (e) { show(e); }
     }
 
+    async function editComment(bookId, c) {
+        const text = prompt("Новий текст відгуку", c.text);
+        if (text === null) return;
+        try {
+            await api("/comments/" + c.id, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text })
+            });
+            await loadBook(bookId);
+        } catch (e) { show(e); }
+    }
+
     async function removeComment(bookId, commentId) {
         try {
-            await api("/books/" + bookId + "/comments/" + commentId, { method: "DELETE" });
+            await api("/comments/" + commentId, { method: "DELETE" });
             await loadBook(bookId);
         } catch (e) { show(e); }
     }
@@ -140,10 +154,10 @@
         e.preventDefault();
         const id = location.hash.split("/")[2];
         try {
-            await api("/books/" + id + "/comments", {
+            await api("/comments", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ author: $("author").value, text: $("text").value })
+                body: JSON.stringify({ bookId: Number(id), author: $("author").value, text: $("text").value })
             });
             $("text").value = "";
             await loadBook(id);

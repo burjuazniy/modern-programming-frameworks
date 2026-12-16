@@ -57,6 +57,13 @@ class InMemoryPorts {
         }
 
         @Override
+        public boolean updateText(long id, String text) {
+            comments.replaceAll(c -> c.id() == id
+                    ? new Comment(id, c.bookId(), c.author(), text, c.createdAt()) : c);
+            return findById(id).isPresent();
+        }
+
+        @Override
         public boolean delete(long id) {
             return comments.removeIf(c -> c.id() == id);
         }
