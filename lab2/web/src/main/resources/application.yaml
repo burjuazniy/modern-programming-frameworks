@@ -23,6 +23,10 @@ spring:
       "[mail.smtp.starttls.enable]": true
       # Without it the password would go in plain text if the server did not offer TLS.
       "[mail.smtp.starttls.required]": true
+      # Used for the EHLO greeting and Message-ID; without them every letter waits for a DNS lookup of this
+      # computer's name, and the name gets into the letter.
+      "[mail.smtp.localhost]": "[127.0.0.1]"
+      "[mail.from]": ${catalog.mail.from}
       # The defaults are infinite, and the letter is sent within the request.
       "[mail.smtp.connectiontimeout]": 5000
       "[mail.smtp.timeout]": 5000

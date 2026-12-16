@@ -196,6 +196,7 @@ class CatalogApplicationTest {
             "GET, /books?page=0, 400",
             "GET, /books?page=abc, 400",
             "GET, /books?sort=price, 400",
+            "GET, /books?q=%CA%EE, 400",
             "GET, /books/abc, 400",
             "GET, /books/0, 400",
             "GET, /books/999, 404",

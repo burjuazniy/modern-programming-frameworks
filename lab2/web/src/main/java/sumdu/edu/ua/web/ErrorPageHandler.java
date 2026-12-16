@@ -1,6 +1,7 @@
 package sumdu.edu.ua.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatusCode;
@@ -24,7 +25,9 @@ public class ErrorPageHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ErrorPageHandler.class);
 
-    @ExceptionHandler({ValidationException.class, MethodArgumentTypeMismatchException.class})
+    // Tomcat throws InvalidParameterException when a parameter is not valid UTF-8.
+    @ExceptionHandler({ValidationException.class, MethodArgumentTypeMismatchException.class,
+            InvalidParameterException.class})
     ModelAndView badRequest(Exception e, HttpServletRequest req) {
         return client(400, e, req);
     }
