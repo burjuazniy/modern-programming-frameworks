@@ -20,6 +20,7 @@
         <maven.compiler.release>21</maven.compiler.release>
 
         <spring-boot.version>4.2.0</spring-boot.version>
+        <greenmail.version>2.1.18</greenmail.version>
         <archunit.version>1.5.1</archunit.version>
     </properties>
 
@@ -42,6 +43,11 @@
                 <version>${spring-boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.icegreen</groupId>
+                <artifactId>greenmail</artifactId>
+                <version>${greenmail.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.tngtech.archunit</groupId>

@@ -12,6 +12,21 @@ spring:
   messages:
     # Unknown languages get messages.properties (Ukrainian) on any machine, not the language of its OS.
     fallback-to-system-locale: false
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    # Secrets come from the environment only: this file is in a public repository.
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      # Without it the password would go in plain text if the server did not offer TLS.
+      "[mail.smtp.starttls.required]": true
+      # The defaults are infinite, and the letter is sent within the request.
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
 
 server:
   port: 8080
@@ -23,3 +38,8 @@ server:
 catalog:
   title: Каталог книг
   default-page-size: 10
+  mail:
+    from: ${spring.mail.username}
+    # No recipient means that letters are switched off.
+    to: ${MAIL_TO:${spring.mail.username}}
+    logo-url: https://raw.githubusercontent.com/burjuazniy/modern-programming-frameworks/lab7-freemarker/lab2/web/src/main/resources/static/img/logo.png

@@ -10,3 +10,4 @@
 | lab4, гілка `lab4-spring-boot` ([README](lab2/README.md)) | Spring Core і Boot: біни, DI, автоконфігурація, `application.yaml` |
 | lab5, гілка `lab5-spring-mvc` ([README](lab2/README.md)) | Spring MVC: `DispatcherServlet`, контролери, `@EnableWebMvc`, CRUD відгуків |
 | lab6, гілка `lab6-thymeleaf` ([README](lab2/README.md)) | Thymeleaf: шаблони, форми, фрагменти, локалізація |
+| lab7, гілка `lab7-freemarker` ([README](lab2/README.md)) | FreeMarker: HTML-лист про нову книгу, надсилання через SMTP |

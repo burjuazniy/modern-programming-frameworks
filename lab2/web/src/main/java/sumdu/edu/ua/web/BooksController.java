@@ -27,11 +27,14 @@ public class BooksController {
     private final CatalogService catalog;
     private final CommentService comments;
     private final CatalogProperties properties;
+    private final MailService mail;
 
-    public BooksController(CatalogService catalog, CommentService comments, CatalogProperties properties) {
+    public BooksController(CatalogService catalog, CommentService comments, CatalogProperties properties,
+                           MailService mail) {
         this.catalog = catalog;
         this.comments = comments;
         this.properties = properties;
+        this.mail = mail;
     }
 
     @GetMapping
@@ -68,6 +71,7 @@ public class BooksController {
         }
         Book b = catalog.add(bookForm.getTitle(), bookForm.getAuthor(), bookForm.getYear());
         log.info("Book created: id={}, title={}, author={}, year={}", b.id(), b.title(), b.author(), b.year());
+        mail.sendNewBookEmail(b);
         redirect.addFlashAttribute("added", true);
         return "redirect:/books/" + b.id();
     }

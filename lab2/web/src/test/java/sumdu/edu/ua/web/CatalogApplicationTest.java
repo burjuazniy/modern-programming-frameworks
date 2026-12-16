@@ -35,7 +35,9 @@ import static sumdu.edu.ua.web.PageClient.location;
 /** The whole context on a random port with in-memory H2. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:catalog-app-test;DB_CLOSE_DELAY=-1",
-        "catalog.default-page-size=4"
+        "catalog.default-page-size=4",
+        // Keeps the MAIL_* variables of the developer's machine from sending real letters.
+        "catalog.mail.to="
 })
 class CatalogApplicationTest {
 

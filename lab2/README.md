@@ -1,6 +1,6 @@
-# Лабораторна робота 6. Шаблонізація з Thymeleaf
+# Лабораторна робота 7. HTML-листи з FreeMarker
 
-Гілка `lab6-thymeleaf`: каталог книг віддає HTML-сторінки, які формує на сервері Thymeleaf, з формами і двома мовами інтерфейсу (українська та англійська). Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, Spring Boot в `lab4-spring-boot`, REST на Spring MVC в `lab5-spring-mvc`.
+Гілка `lab7-freemarker`: після додавання книги застосунок надсилає HTML-лист, який формує FreeMarker, через SMTP Gmail. Сторінки, як і раніше, формує Thymeleaf. Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, Spring Boot в `lab4-spring-boot`, REST на Spring MVC в `lab5-spring-mvc`, сторінки Thymeleaf в `lab6-thymeleaf`.
 
 Каталог книг з відгуками: багатомодульний Maven-проєкт, де доменна логіка (core), доступ до даних через JDBC/H2 (persistence) і HTTP-інтерфейс (web) розділені на окремі модулі. Архітектурні правила перевіряються тестами ArchUnit.
 
@@ -13,6 +13,8 @@
 | Spring Boot | 4.2.0 (Spring Framework 7.1.0) |
 | Tomcat (вбудований) | 11.0.27 |
 | Thymeleaf | 3.1.7 |
+| FreeMarker | 2.3.35 |
+| GreenMail (тести) | 2.1.18 |
 | Hibernate Validator | 9.1.6 |
 | HikariCP | 7.1.0 |
 | H2 | 2.5.252 |
@@ -55,6 +57,10 @@ lab2/
     BooksController, CommentsController   @Controller: сторінки і форми
     BookForm, CommentForm, CommentTextForm   об'єкти форм з правилами перевірки
     InfoController       @RestController: /info у JSON
+    MailService          @Service: лист про нову книгу
+    EmailTemplateProcessor   @Component: рендеринг шаблонів FreeMarker
+    EmailFreemarkerConfig    @Configuration: налаштування FreeMarker для листів
+    CatalogMailProperties    @ConfigurationProperties: секція catalog.mail
     ErrorPageHandler     @ControllerAdvice: сторінка помилки
     RequestLogFilter     @Component: лог кожного запиту
     BeanReport           @Component: список власних бінів у лозі після старту
@@ -64,9 +70,10 @@ lab2/
     messages.properties, messages_en.properties   тексти інтерфейсу
     templates/            books, book, book-form, comment-form, error
     templates/fragments/  header (head, заголовок з навігацією), form (поле форми з помилками)
-    static/css/style.css
+    mail-templates/       new_book.ftl, шаблон листа
+    static/css/style.css, static/img/logo.png
   web/src/test/java/
-    sumdu/edu/ua/web/CatalogApplicationTest, StorageFailureTest
+    sumdu/edu/ua/web/CatalogApplicationTest, NewBookMailTest, StorageFailureTest
     ua/sumdu/frameworks/catalog/ArchitectureTest
 ```
 
@@ -108,6 +115,27 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar
 ```
 curl -H "Accept-Language: en" http://localhost:8080/books/add
 ```
+
+## Листи
+
+Лист надсилається після збереження книги. Якщо надіслати його не вдалося, книга все одно додана, а причина є в лозі (`ERROR`).
+
+Для Gmail потрібні двофакторна автентифікація і App Password (Google Account, Security, App Passwords). Логін і пароль передаються лише через змінні середовища, у репозиторій їх додавати не можна:
+
+| Змінна | Призначення | За замовчуванням |
+|---|---|---|
+| `MAIL_USERNAME` | адреса Gmail, вона ж відправник | порожньо |
+| `MAIL_PASSWORD` | App Password, 16 символів | порожньо |
+| `MAIL_TO` | отримувач | `MAIL_USERNAME` |
+| `MAIL_HOST`, `MAIL_PORT` | SMTP-сервер | `smtp.gmail.com`, `587` |
+
+```
+$env:MAIL_USERNAME = "you@gmail.com"
+$env:MAIL_PASSWORD = Read-Host "App Password" -MaskInput
+mvn -pl web spring-boot:run
+```
+
+Без `MAIL_USERNAME` і `MAIL_TO` листи вимкнено, застосунок працює як звичайно. Тести реальних листів не надсилають: вони запускають локальний SMTP-сервер GreenMail.
 
 ## Налаштування
 
@@ -157,9 +185,9 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 
 ## Логування
 
-- `INFO`: після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення книги; створення, зміна і видалення відгуку.
+- `INFO`: після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення книги; надсилання листа; створення, зміна і видалення відгуку.
 - `WARN`: кожна відповідь 4xx (код, метод, шлях, причина).
-- `ERROR`: кожна відповідь 5xx разом зі стеком винятку.
+- `ERROR`: кожна відповідь 5xx разом зі стеком винятку; лист, який не вдалося надіслати.
 
 Звіт автоконфігурації (які конфігурації застосовано і чому) виводиться з параметром `--debug`.
 
