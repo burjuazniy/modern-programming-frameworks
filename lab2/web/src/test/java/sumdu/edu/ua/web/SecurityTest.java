@@ -219,6 +219,17 @@ class SecurityTest {
         assertEquals(400, api("GET", "/api/books?q=%CA%EE", admin, null).statusCode());
     }
 
+    @Test
+    void apiPathsWithoutControllerMethodAlsoAnswerJson() throws Exception {
+        String admin = PageClient.ADMIN + ":" + PageClient.ADMIN_PASSWORD;
+        HttpResponse<String> r = api("PATCH", "/api/books", admin, null);
+        assertEquals(405, r.statusCode());
+        assertTrue(r.body().contains("\"status\":405"), r.body());
+        r = api("GET", "/api/nothing", admin, null);
+        assertEquals(404, r.statusCode());
+        assertTrue(r.body().contains("\"status\":404"), r.body());
+    }
+
     private HttpResponse<String> api(String method, String path, String login, String json) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Content-Type", "application/json")

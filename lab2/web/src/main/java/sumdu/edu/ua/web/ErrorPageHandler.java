@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -47,10 +48,15 @@ public class ErrorPageHandler {
     }
 
     @ExceptionHandler
-    ModelAndView other(Exception e, HttpServletRequest req) {
+    Object other(Exception e, HttpServletRequest req) {
         // Spring MVC's own errors (unknown path 404, wrong method 405, missing parameter 400) carry their status.
         if (e instanceof ErrorResponse spring && spring.getStatusCode().is4xxClientError()) {
-            return client(spring.getStatusCode().value(), e, req);
+            int status = spring.getStatusCode().value();
+            ModelAndView page = client(status, e, req);
+            // An unknown API path or method reaches no API controller, so ApiExceptionHandler does not see it.
+            return req.getRequestURI().startsWith("/api/")
+                    ? ResponseEntity.status(status).body(ApiErrors.body(status, spring.getBody().getDetail(), req))
+                    : page;
         }
         log.error("Server error 500 on {} {}", req.getMethod(), RequestLogFilter.target(req), e);
         return ErrorPagesController.page(500);
