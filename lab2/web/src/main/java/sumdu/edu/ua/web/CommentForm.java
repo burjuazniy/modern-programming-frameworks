@@ -4,17 +4,18 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import ua.sumdu.frameworks.catalog.core.service.CommentService;
 
-public class CommentForm extends CommentTextForm {
+/** The author is not a field: it is always the signed-in user. */
+public class CommentForm {
 
     @NotBlank
-    @Size(max = CommentService.MAX_AUTHOR)
-    private String author;
+    @Size(max = CommentService.MAX_TEXT)
+    private String text;
 
-    public String getAuthor() {
-        return author;
+    public String getText() {
+        return text;
     }
 
-    public void setAuthor(String author) {
-        this.author = author;
+    public void setText(String text) {
+        this.text = text;
     }
 }

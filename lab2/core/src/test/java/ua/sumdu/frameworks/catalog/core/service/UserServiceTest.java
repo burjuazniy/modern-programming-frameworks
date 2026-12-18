@@ -11,27 +11,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class UserServiceTest {
 
-    private final InMemoryPorts.Users users = new InMemoryPorts.Users();
-    private final UserService service = new UserService(users);
+    private final UserService service = new UserService(new InMemoryPorts.Users());
 
     @Test
-    void findsExistingUserByTrimmedName() {
-        assertEquals(new User(1, "Olena", Role.USER), service.findOrCreate(" Olena "));
-        assertEquals(1, users.users.size());
+    void findsUserByIdAndName() {
+        User olena = new User(1, "Olena", Role.USER);
+        assertEquals(olena, service.findById(1));
+        assertEquals(olena, service.findByUsername("Olena"));
     }
 
     @Test
-    void newNameBecomesUserWithUserRole() {
-        User taras = service.findOrCreate("Taras");
-        assertEquals(new User(2, "Taras", Role.USER), taras);
-        assertEquals(taras, service.findById(2));
-    }
-
-    @Test
-    void rejectsBlankOrLongNameAndUnknownOrInvalidId() {
-        assertThrows(ValidationException.class, () -> service.findOrCreate(" "));
-        assertThrows(ValidationException.class, () -> service.findOrCreate("a".repeat(65)));
+    void rejectsUnknownUserAndInvalidId() {
         assertThrows(NotFoundException.class, () -> service.findById(42));
+        assertThrows(NotFoundException.class, () -> service.findByUsername("Taras"));
         assertThrows(ValidationException.class, () -> service.findById(0));
     }
 }

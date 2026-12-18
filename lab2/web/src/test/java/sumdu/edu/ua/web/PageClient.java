@@ -7,11 +7,22 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A minimal browser: real HTTP requests, form posts, cookies and a preferred language; redirects are not followed. */
+/**
+ * A minimal browser: real HTTP requests, form posts, cookies and a preferred language; redirects are not followed.
+ * Like a real page, it sends the CSRF token of its session with every post.
+ */
 class PageClient {
+
+    static final String ADMIN = "admin";
+    static final String ADMIN_PASSWORD = "admin-password";
+
+    private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
 
     private final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
     private final URI base;
@@ -20,6 +31,16 @@ class PageClient {
     PageClient(int port, String language) {
         this.base = URI.create("http://localhost:" + port);
         this.language = language;
+    }
+
+    static PageClient admin(int port, String language) throws Exception {
+        PageClient client = new PageClient(port, language);
+        assertTrue(location(client.login(ADMIN, ADMIN_PASSWORD)).endsWith("/books"));
+        return client;
+    }
+
+    HttpResponse<String> login(String username, String password) throws Exception {
+        return post("/login", "username", username, "password", password);
     }
 
     HttpResponse<String> get(String path) throws Exception {
@@ -34,11 +55,18 @@ class PageClient {
                     .append(URLEncoder.encode(fields[i + 1], StandardCharsets.UTF_8));
         }
         return send(request(path).header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString())));
+                .header("X-CSRF-TOKEN", csrfToken()).POST(HttpRequest.BodyPublishers.ofString(body.toString())));
     }
 
     HttpResponse<String> send(String method, String path) throws Exception {
-        return send(request(path).method(method, HttpRequest.BodyPublishers.noBody()));
+        return send(request(path).header("X-CSRF-TOKEN", csrfToken())
+                .method(method, HttpRequest.BodyPublishers.noBody()));
+    }
+
+    private String csrfToken() throws Exception {
+        Matcher m = CSRF.matcher(get("/login").body());
+        assertTrue(m.find());
+        return m.group(1);
     }
 
     static String location(HttpResponse<String> r) {

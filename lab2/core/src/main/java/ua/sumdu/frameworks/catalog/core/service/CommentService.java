@@ -1,5 +1,6 @@
 package ua.sumdu.frameworks.catalog.core.service;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.transaction.Transactional;
 import ua.sumdu.frameworks.catalog.core.error.BusinessRuleException;
 import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
@@ -12,13 +13,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 
-/**
- * Every public method runs in one transaction: a comment and the new user it brings are saved together or not at all.
- */
 @Transactional
 public class CommentService {
 
-    public static final int MAX_AUTHOR = UserService.MAX_USERNAME;
     public static final int MAX_TEXT = 1000;
     public static final Duration CHANGE_WINDOW = Duration.ofHours(24);
 
@@ -49,15 +46,17 @@ public class CommentService {
                 .orElseThrow(() -> notFound(id));
     }
 
-    public Comment add(long bookId, String author, String text) {
+    /** {@code username} is the signed-in user, never a name typed into a form. */
+    @RolesAllowed("ADMIN")
+    public Comment add(long bookId, String username, String text) {
         Book book = requireBook(bookId);
-        String a = Rules.required("author", author, MAX_AUTHOR);
         String t = Rules.required("text", text, MAX_TEXT);
-        User user = users.findOrCreate(a);
+        User user = users.findByUsername(username);
         return comments.add(book.id(), user.id(), t, clock.instant());
     }
 
     /** The text may be changed only within 24 hours after the comment was created. */
+    @RolesAllowed("ADMIN")
     public Comment updateText(long id, String text) {
         Comment comment = changeable(id, "changed");
         String t = Rules.required("text", text, MAX_TEXT);
@@ -68,6 +67,7 @@ public class CommentService {
     }
 
     /** A comment may be deleted only within 24 hours after it was created. */
+    @RolesAllowed("ADMIN")
     public Comment delete(long id) {
         Comment comment = changeable(id, "deleted");
         if (!comments.delete(id)) {

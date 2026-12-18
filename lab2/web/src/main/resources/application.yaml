@@ -20,7 +20,7 @@ spring:
         format_sql: true
   h2:
     console:
-      # For development only: the console has no password of its own and can change any table.
+      # The console has no password of its own and can change any table; SecurityConfig opens it to ADMIN only.
       enabled: true
   servlet:
     encoding:
@@ -59,6 +59,12 @@ server:
 catalog:
   title: Каталог книг
   default-page-size: 10
+  # Goes into the link of the confirmation letter.
+  base-url: ${BASE_URL:http://localhost:8080}
+  admin:
+    # Creates the first administrator; not needed once there is one.
+    username: ${ADMIN_USERNAME:}
+    password: ${ADMIN_PASSWORD:}
   mail:
     from: ${spring.mail.username}
     # No recipient means that letters are switched off.
@@ -68,6 +74,5 @@ catalog:
 logging:
   level:
     # SQL through the logger instead of spring.jpa.show-sql, which prints straight to stdout past Logback.
+    # The bound values (org.hibernate.orm.jdbc.bind) stay off: they include password hashes and emails.
     org.hibernate.SQL: debug
-    # Values bound to the "?" parameters.
-    org.hibernate.orm.jdbc.bind: trace

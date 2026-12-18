@@ -1,5 +1,6 @@
 package ua.sumdu.frameworks.catalog.core.service;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.transaction.Transactional;
 import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
 import ua.sumdu.frameworks.catalog.core.error.ValidationException;
@@ -41,21 +42,39 @@ public class CatalogService {
         return books.findById(Rules.positive("id", id)).orElseThrow(() -> new NotFoundException("Book " + id + " not found"));
     }
 
+    @RolesAllowed("ADMIN")
     public Book add(String title, String author, int year) {
-        String t = Rules.required("title", title, MAX_TITLE);
-        String a = Rules.required("author", author, MAX_AUTHOR);
-        if (year < MIN_YEAR || year > MAX_YEAR) {
-            throw new ValidationException("year must be between " + MIN_YEAR + " and " + MAX_YEAR);
-        }
-        return books.add(t, a, year);
+        return books.add(title(title), author(author), year(year));
+    }
+
+    @RolesAllowed("ADMIN")
+    public Book update(long id, String title, String author, int year) {
+        return books.update(Rules.positive("id", id), title(title), author(author), year(year))
+                .orElseThrow(() -> new NotFoundException("Book " + id + " not found"));
     }
 
     /** Deletes the book with all its comments and returns what was deleted. */
+    @RolesAllowed("ADMIN")
     public Book delete(long id) {
         Book book = get(id);
         if (!books.delete(id)) {
             throw new NotFoundException("Book " + id + " not found");
         }
         return book;
+    }
+
+    private static String title(String value) {
+        return Rules.required("title", value, MAX_TITLE);
+    }
+
+    private static String author(String value) {
+        return Rules.required("author", value, MAX_AUTHOR);
+    }
+
+    private static int year(int value) {
+        if (value < MIN_YEAR || value > MAX_YEAR) {
+            throw new ValidationException("year must be between " + MIN_YEAR + " and " + MAX_YEAR);
+        }
+        return value;
     }
 }

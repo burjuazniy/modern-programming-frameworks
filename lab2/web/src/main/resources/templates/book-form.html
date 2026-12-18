@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
-<head th:replace="~{fragments/header :: head(#{form.title})}"></head>
+<head th:replace="~{fragments/header :: head(#{__${bookId == null ? 'form.title' : 'book.edit'}__})}"></head>
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
 
-<h2 th:text="#{form.title}">New book</h2>
+<h2 th:text="${bookId == null} ? #{form.title} : #{book.edit}">New book</h2>
 
-<form class="form" th:action="@{/books/add}" th:object="${bookForm}" method="post" novalidate>
+<form class="form" th:action="${bookId == null} ? @{/books/add} : @{/books/{id}/edit(id=${bookId})}"
+      th:object="${bookForm}" method="post" novalidate>
     <div th:replace="~{fragments/form :: field('title', #{bookForm.title}, ~{:: #title})}">
         <input id="title" th:field="*{title}" th:errorclass="invalid">
     </div>
@@ -17,7 +18,7 @@
         <input id="year" th:field="*{year}" th:errorclass="invalid" inputmode="numeric">
     </div>
     <div class="bar">
-        <button th:text="#{form.add}">Add</button>
+        <button th:text="${bookId == null} ? #{form.add} : #{form.save}">Add</button>
         <a th:href="@{/books}" th:text="#{form.cancel}">Cancel</a>
     </div>
 </form>

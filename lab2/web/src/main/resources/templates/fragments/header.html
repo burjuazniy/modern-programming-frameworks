@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head th:fragment="head(title)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,11 +9,17 @@
 <body>
 <header th:fragment="header">
     <span class="brand" th:text="#{app.title}">Book catalog</span>
-    <nav class="bar">
+    <nav class="bar" sec:authorize="isAuthenticated()">
         <a th:href="@{/books}" th:text="#{nav.books}">Books</a>
-        <a th:href="@{/books/add}" th:text="#{nav.add}">Add a book</a>
-        <a th:href="@{/users}" th:text="#{nav.users}">Users</a>
+        <th:block sec:authorize="hasRole('ADMIN')">
+            <a th:href="@{/books/add}" th:text="#{nav.add}">Add a book</a>
+            <a th:href="@{/users}" th:text="#{nav.users}">Users</a>
+        </th:block>
     </nav>
+    <form class="bar account" sec:authorize="isAuthenticated()" th:action="@{/logout}" method="post">
+        <span class="meta" sec:authentication="name">olena</span>
+        <button th:text="#{nav.logout}">Sign out</button>
+    </form>
 </header>
 </body>
 </html>

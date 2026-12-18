@@ -1,5 +1,6 @@
 package ua.sumdu.frameworks.catalog.core.service;
 
+import ua.sumdu.frameworks.catalog.core.model.Account;
 import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
 import ua.sumdu.frameworks.catalog.core.model.Page;
@@ -13,7 +14,9 @@ import ua.sumdu.frameworks.catalog.core.port.UserRepositoryPort;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -46,13 +49,25 @@ class InMemoryPorts {
         }
 
         @Override
+        public Optional<Book> update(long id, String title, String author, int year) {
+            books.replaceAll(b -> b.id() == id ? new Book(id, title, author, year) : b);
+            return findById(id);
+        }
+
+        @Override
         public boolean delete(long id) {
             return books.removeIf(b -> b.id() == id);
         }
     }
 
     static class Users implements UserRepositoryPort {
+        record Pending(String codeHash, Instant expiresAt) {
+        }
+
         final List<User> users = new ArrayList<>(List.of(new User(1, "Olena", Role.USER)));
+        final Map<String, String> hashes = new HashMap<>();
+        final Map<String, Pending> pending = new HashMap<>();
+        long nextId = 2;
 
         @Override
         public List<User> findAll() {
@@ -70,10 +85,44 @@ class InMemoryPorts {
         }
 
         @Override
-        public User add(String username, Role role) {
-            User u = new User(users.size() + 1, username, role);
+        public Optional<Account> findAccount(String username) {
+            return findByUsername(username).filter(u -> hashes.containsKey(username))
+                    .map(u -> new Account(u, hashes.get(username), !pending.containsKey(username)));
+        }
+
+        @Override
+        public boolean existsEnabled(Role role) {
+            return users.stream().anyMatch(u -> u.role() == role && !pending.containsKey(u.username()));
+        }
+
+        @Override
+        public User addEnabled(String username, String passwordHash, Role role) {
+            User u = new User(nextId++, username, role);
             users.add(u);
+            hashes.put(username, passwordHash);
             return u;
+        }
+
+        @Override
+        public User addPending(String username, String email, String passwordHash, String codeHash, Instant expiresAt) {
+            pending.put(username, new Pending(codeHash, expiresAt));
+            return addEnabled(username, passwordHash, Role.USER);
+        }
+
+        @Override
+        public Optional<User> enable(String codeHash, Instant now) {
+            Optional<User> user = users.stream().filter(u -> {
+                Pending p = pending.get(u.username());
+                return p != null && p.codeHash().equals(codeHash) && p.expiresAt().isAfter(now);
+            }).findFirst();
+            user.ifPresent(u -> pending.remove(u.username()));
+            return user;
+        }
+
+        @Override
+        public void deleteExpiredPending(Instant now) {
+            pending.entrySet().removeIf(e -> !e.getValue().expiresAt().isAfter(now)
+                    && users.removeIf(u -> u.username().equals(e.getKey())));
         }
     }
 

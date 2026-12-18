@@ -60,6 +60,14 @@ public class JpaCatalogStore implements CatalogRepositoryPort {
     }
 
     @Override
+    public Optional<Book> update(long id, String title, String author, int year) {
+        return books.findById(id).map(book -> {
+            book.update(title, author, year);
+            return book.toBook();
+        });
+    }
+
+    @Override
     public boolean delete(long id) {
         return books.findById(id).map(book -> {
             books.delete(book);

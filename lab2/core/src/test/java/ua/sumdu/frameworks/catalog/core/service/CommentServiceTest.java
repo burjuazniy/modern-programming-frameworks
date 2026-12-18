@@ -6,7 +6,7 @@ import ua.sumdu.frameworks.catalog.core.error.BusinessRuleException;
 import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
 import ua.sumdu.frameworks.catalog.core.error.ValidationException;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
-import ua.sumdu.frameworks.catalog.core.model.User;
+import ua.sumdu.frameworks.catalog.core.model.Role;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -93,34 +93,26 @@ class CommentServiceTest {
 
     @Test
     void addStoresTrimmedCommentWithCurrentTime() {
-        Comment c = service.add(1, "  Olena ", " Nice ");
+        Comment c = service.add(1, "Olena", " Nice ");
         assertEquals("Olena", c.user().username());
         assertEquals("Clean Code", c.book().title());
-        assertEquals(1, users.users.size());
         assertEquals("Nice", c.text());
         assertEquals(NOW, c.createdAt());
     }
 
     @Test
-    void addValidatesAuthorAndText() {
-        assertThrows(ValidationException.class, () -> service.add(1, " ", "text"));
-        assertThrows(ValidationException.class, () -> service.add(1, "a".repeat(65), "text"));
+    void addNeedsExistingUserAndText() {
+        assertThrows(NotFoundException.class, () -> service.add(1, "Taras", "text"));
         assertThrows(ValidationException.class, () -> service.add(1, "Olena", null));
         assertThrows(ValidationException.class, () -> service.add(1, "Olena", "t".repeat(1001)));
         assertEquals(1, users.users.size());
     }
 
     @Test
-    void newAuthorBecomesUser() {
-        User taras = service.add(2, "Taras", "Useful").user();
-        assertEquals(2, users.users.size());
-        assertEquals(taras, service.add(1, "Taras", "Also useful").user());
-    }
-
-    @Test
     void listsCommentsOfUserNewestFirst() {
         Comment older = stored(Duration.ofHours(5));
         Comment newer = service.add(2, "Olena", "Second");
+        users.addEnabled("Taras", "hash", Role.USER);
         service.add(2, "Taras", "Not hers");
         assertEquals(List.of(newer, older), service.getCommentsByUser(1));
         assertThrows(NotFoundException.class, () -> service.getCommentsByUser(42));

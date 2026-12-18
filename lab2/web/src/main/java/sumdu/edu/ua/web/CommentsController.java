@@ -16,6 +16,8 @@ import ua.sumdu.frameworks.catalog.core.model.Comment;
 import ua.sumdu.frameworks.catalog.core.service.CatalogService;
 import ua.sumdu.frameworks.catalog.core.service.CommentService;
 
+import java.security.Principal;
+
 /** Comment forms; HTML forms can send only GET and POST, so the action is part of the path. */
 @Controller
 @RequestMapping("/comments")
@@ -33,13 +35,13 @@ public class CommentsController {
 
     @PostMapping
     String add(@RequestParam long bookId, @Valid @ModelAttribute CommentForm commentForm, BindingResult errors,
-               Model model) {
+               Model model, Principal user) {
         if (errors.hasErrors()) {
             model.addAttribute("book", catalog.get(bookId));
             model.addAttribute("comments", comments.list(bookId));
             return "book";
         }
-        Comment c = comments.add(bookId, commentForm.getAuthor(), commentForm.getText());
+        Comment c = comments.add(bookId, user.getName(), commentForm.getText());
         log.info("Comment created: id={}, bookId={}, userId={}, length={}",
                 c.id(), c.book().id(), c.user().id(), c.text().length());
         return "redirect:/books/" + bookId;
@@ -48,21 +50,21 @@ public class CommentsController {
     @GetMapping("/{id}/edit")
     String editForm(@PathVariable long id, Model model) {
         Comment comment = comments.get(id);
-        CommentTextForm form = new CommentTextForm();
+        CommentForm form = new CommentForm();
         form.setText(comment.text());
         model.addAttribute("comment", comment);
-        model.addAttribute("commentTextForm", form);
+        model.addAttribute("commentForm", form);
         return "comment-form";
     }
 
     @PostMapping("/{id}/edit")
-    String edit(@PathVariable long id, @Valid @ModelAttribute CommentTextForm commentTextForm, BindingResult errors,
+    String edit(@PathVariable long id, @Valid @ModelAttribute CommentForm commentForm, BindingResult errors,
                 Model model) {
         if (errors.hasErrors()) {
             model.addAttribute("comment", comments.get(id));
             return "comment-form";
         }
-        Comment c = comments.updateText(id, commentTextForm.getText());
+        Comment c = comments.updateText(id, commentForm.getText());
         log.info("Comment changed: id={}, bookId={}, length={}", c.id(), c.book().id(), c.text().length());
         return "redirect:/books/" + c.book().id();
     }

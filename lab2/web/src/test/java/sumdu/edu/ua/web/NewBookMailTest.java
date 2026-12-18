@@ -27,6 +27,8 @@ import static sumdu.edu.ua.web.PageClient.location;
         // The local server has a self-signed certificate for another name; TLS itself stays required as in production.
         "spring.mail.properties[mail.smtp.ssl.trust]=localhost",
         "spring.mail.properties[mail.smtp.ssl.checkserveridentity]=false",
+        "catalog.admin.username=" + PageClient.ADMIN,
+        "catalog.admin.password=" + PageClient.ADMIN_PASSWORD,
         "catalog.mail.from=catalog@example.com",
         "catalog.mail.to=reader@example.com"
 })
@@ -58,7 +60,7 @@ class NewBookMailTest {
     }
 
     private String addBook(String title, String author, int year) throws Exception {
-        return location(new PageClient(port, "uk")
+        return location(PageClient.admin(port, "uk")
                 .post("/books/add", "title", title, "author", author, "year", String.valueOf(year)));
     }
 
@@ -111,7 +113,7 @@ class NewBookMailTest {
     }
 
     private void assertSaved(String page) throws Exception {
-        assertEquals(200, new PageClient(port, "uk").get(page).statusCode());
+        assertEquals(200, PageClient.admin(port, "uk").get(page).statusCode());
     }
 
     @Test

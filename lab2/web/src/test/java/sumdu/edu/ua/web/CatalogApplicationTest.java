@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.DispatcherServlet;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import ua.sumdu.frameworks.catalog.core.model.Role;
 import ua.sumdu.frameworks.catalog.core.port.CatalogRepositoryPort;
 import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
 import ua.sumdu.frameworks.catalog.core.port.UserRepositoryPort;
@@ -37,6 +38,8 @@ import static sumdu.edu.ua.web.PageClient.location;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:catalog-app-test;DB_CLOSE_DELAY=-1",
         "catalog.default-page-size=4",
+        "catalog.admin.username=" + PageClient.ADMIN,
+        "catalog.admin.password=" + PageClient.ADMIN_PASSWORD,
         // Keeps the MAIL_* variables of the developer's machine from sending real letters.
         "catalog.mail.to="
 })
@@ -48,13 +51,16 @@ class CatalogApplicationTest {
     @Autowired
     private ConfigurableApplicationContext context;
 
+    @Autowired
+    private UserRepositoryPort users;
+
     private PageClient uk;
     private PageClient en;
 
     @BeforeEach
-    void openBrowsers() {
-        uk = new PageClient(port, "uk-UA,uk;q=0.9,en;q=0.5");
-        en = new PageClient(port, "en-US,en;q=0.9");
+    void openBrowsersAsAdmin() throws Exception {
+        uk = PageClient.admin(port, "uk-UA,uk;q=0.9,en;q=0.5");
+        en = PageClient.admin(port, "en-US,en;q=0.9");
     }
 
     @Test
@@ -125,7 +131,7 @@ class CatalogApplicationTest {
     void languageFollowsAcceptLanguage() throws Exception {
         assertContains(uk.get("/books/add"), "lang=\"uk\"", "Нова книга", "Рік видання");
         assertContains(en.get("/books/add"), "lang=\"en\"", "New book", "Year");
-        assertContains(new PageClient(port, "de").get("/books/add"), "lang=\"uk\"");
+        assertContains(PageClient.admin(port, "de").get("/books/add"), "lang=\"uk\"");
     }
 
     @Test
@@ -139,6 +145,18 @@ class CatalogApplicationTest {
         assertContains(uk.get(page), "<h2>Кобзар</h2>", "Тарас Шевченко, 1840", "Книгу додано");
         assertFalse(uk.get(page).body().contains("Книгу додано"));
         assertContains(uk.get("/books?q=кобзар"), page);
+    }
+
+    @Test
+    void editsBook() throws Exception {
+        String page = location(uk.post("/books/add", "title", "Чернетка", "author", "Автор", "year", "2001"));
+        assertContains(uk.get(page), page + "/edit\"");
+        assertContains(uk.get(page + "/edit"), "<h2>Редагувати книгу</h2>", "value=\"Чернетка\"", "value=\"2001\"");
+        assertContains(uk.post(page + "/edit", "title", "", "author", "Автор", "year", "2001"),
+                "Заповніть поле &quot;Назва&quot;", "action=\"" + page.substring(page.indexOf("/books")) + "/edit\"");
+        location(uk.post(page + "/edit", "title", "Чистовик", "author", "Автор", "year", "2002"));
+        assertContains(uk.get(page), "<h2>Чистовик</h2>", "Автор, 2002");
+        assertError(404, uk.get("/books/999/edit"), "не знайдено");
     }
 
     @Test
@@ -163,10 +181,11 @@ class CatalogApplicationTest {
 
     @Test
     void createsChangesAndDeletesComment() throws Exception {
-        assertTrue(location(uk.post("/comments", "bookId", "2", "author", "Тарас", "text", "Корисна книга"))
+        assertTrue(location(uk.post("/comments", "bookId", "2", "author", "Олена", "text", "Корисна книга"))
                 .endsWith("/books/2"));
         HttpResponse<String> book = uk.get("/books/2");
-        assertContains(book, "Тарас", "Корисна книга");
+        // The forged author is ignored.
+        assertContains(book, "class=\"author\" href=\"/users/4/comments\">admin</a>", "Корисна книга");
         Matcher m = Pattern.compile("/comments/(\\d+)/edit").matcher(book.body());
         assertTrue(m.find());
         String comment = "/comments/" + m.group(1);
@@ -183,43 +202,39 @@ class CatalogApplicationTest {
 
     @Test
     void commentAuthorLeadsToTheirCommentsPage() throws Exception {
-        assertTrue(location(uk.post("/comments", "bookId", "3", "author", "Тарас", "text", "Перший відгук"))
+        assertTrue(location(uk.post("/comments", "bookId", "3", "text", "Перший відгук"))
                 .endsWith("/books/3"));
-        Matcher m = Pattern.compile("href=\"(/users/(\\d+)/comments)\">Тарас</a>").matcher(uk.get("/books/3").body());
+        Matcher m = Pattern.compile("href=\"(/users/(\\d+)/comments)\">admin</a>").matcher(uk.get("/books/3").body());
         assertTrue(m.find());
-        location(uk.post("/comments", "bookId", "5", "author", "Тарас", "text", "Другий відгук"));
+        location(uk.post("/comments", "bookId", "5", "text", "Другий відгук"));
 
         HttpResponse<String> page = uk.get(m.group(1));
         assertEquals(200, page.statusCode());
-        assertContains(page, "Відгуки користувача Тарас", "Перший відгук", "Другий відгук",
+        assertContains(page, "Відгуки користувача admin", "Перший відгук", "Другий відгук",
                 "Книга:</span> <a href=\"/books/3\">Effective Java</a>", "href=\"/books/5\">The Pragmatic Programmer</a>");
         assertTrue(page.body().indexOf("Другий відгук") < page.body().indexOf("Перший відгук"));
-        assertContains(en.get(m.group(1)), "Comments by Тарас");
-        assertContains(uk.get("/users"), "href=\"" + m.group(1) + "\">Тарас</a>", "Олена");
+        assertContains(en.get(m.group(1)), "Comments by admin");
+        assertContains(uk.get("/users"), "href=\"" + m.group(1) + "\">admin</a>", "Олена");
     }
 
     @Test
     void userWithoutCommentsHasEmptyPage() throws Exception {
-        location(uk.post("/comments", "bookId", "4", "author", "Марія", "text", "Тимчасовий"));
-        Matcher m = Pattern.compile("/users/(\\d+)/comments\">Марія").matcher(uk.get("/books/4").body());
-        assertTrue(m.find());
-        Matcher edit = Pattern.compile("/comments/(\\d+)/edit").matcher(uk.get("/books/4").body());
-        assertTrue(edit.find());
-        location(uk.post("/comments/" + edit.group(1) + "/delete"));
-        assertContains(uk.get("/users/" + m.group(1) + "/comments"), "Відгуків ще немає");
+        long id = users.findByUsername("без-відгуків").orElseGet(
+                () -> users.addEnabled("без-відгуків", "hash", Role.USER)).id();
+        assertContains(uk.get("/users/" + id + "/comments"), "Відгуків ще немає");
     }
 
     @Test
     void deletingBookDeletesItsComments() throws Exception {
         String page = location(uk.post("/books/add", "title", "Тимчасова", "author", "Автор", "year", "2001"));
         String id = page.substring(page.lastIndexOf('/') + 1);
-        location(uk.post("/comments", "bookId", id, "author", "Олена", "text", "Зникне разом з книгою"));
-        assertContains(uk.get("/users/1/comments"), "Зникне разом з книгою");
+        location(uk.post("/comments", "bookId", id, "text", "Зникне разом з книгою"));
+        assertContains(uk.get("/users/4/comments"), "Зникне разом з книгою");
 
         assertTrue(location(uk.post("/books/" + id + "/delete")).endsWith("/books"));
         assertContains(uk.get("/books"), "Книгу &quot;Тимчасова&quot; видалено");
         assertError(404, uk.get(page), "не знайдено");
-        assertFalse(uk.get("/users/1/comments").body().contains("Зникне разом з книгою"));
+        assertFalse(uk.get("/users/4/comments").body().contains("Зникне разом з книгою"));
         assertError(404, uk.post("/books/" + id + "/delete"), "не знайдено");
     }
 
@@ -230,8 +245,8 @@ class CatalogApplicationTest {
 
     @Test
     void invalidCommentKeepsBookPage() throws Exception {
-        assertContains(uk.post("/comments", "bookId", "1", "author", "", "text", "Чернетка"),
-                "<h2>Clean Code</h2>", "Andrii", "Заповніть поле &quot;Ваше ім&#39;я&quot;", "Чернетка</textarea>");
+        assertContains(uk.post("/comments", "bookId", "1", "text", "x".repeat(1001)),
+                "<h2>Clean Code</h2>", "Andrii", "&quot;Відгук&quot;: не більше 1000 символів", "x</textarea>");
     }
 
     @Test

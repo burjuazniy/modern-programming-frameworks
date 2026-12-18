@@ -12,3 +12,4 @@
 | lab6, гілка `lab6-thymeleaf` ([README](lab2/README.md)) | Thymeleaf: шаблони, форми, фрагменти, локалізація |
 | lab7, гілка `lab7-freemarker` ([README](lab2/README.md)) | FreeMarker: HTML-лист про нову книгу, надсилання через SMTP |
 | lab8, гілка `lab8-jpa` ([README](lab2/README.md)) | JPA, Hibernate і Flyway: сутності, зв'язки, міграції, сторінка відгуків користувача |
+| lab9, гілка `lab9-security` ([README](lab2/README.md)) | Spring Security: вхід, реєстрація, ролі USER і ADMIN, захист API |

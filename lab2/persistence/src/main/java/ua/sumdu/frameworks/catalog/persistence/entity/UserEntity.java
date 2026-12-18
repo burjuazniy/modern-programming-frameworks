@@ -13,9 +13,11 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import ua.sumdu.frameworks.catalog.core.model.Account;
 import ua.sumdu.frameworks.catalog.core.model.Role;
 import ua.sumdu.frameworks.catalog.core.model.User;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,9 +32,21 @@ public class UserEntity {
     @Column(nullable = false, unique = true, length = 64)
     private String username;
 
-    // A password hash for a future sign-in; toUser() leaves it out on purpose.
+    @Column(length = 254)
+    private String email;
+
+    /** A BCrypt hash; null for a user who cannot sign in. */
     @Column(length = 100)
     private String password;
+
+    @Column(nullable = false)
+    private boolean enabled;
+
+    @Column(name = "confirmation_hash", length = 64)
+    private String confirmationHash;
+
+    @Column(name = "confirmation_expires_at")
+    private Instant confirmationExpiresAt;
 
     // Hibernate would map an enum to H2's own ENUM type; the migration keeps a portable VARCHAR with a CHECK.
     @Enumerated(EnumType.STRING)
@@ -46,9 +60,23 @@ public class UserEntity {
     protected UserEntity() {
     }
 
-    public UserEntity(String username, Role role) {
+    public UserEntity(String username, String password, Role role) {
         this.username = username;
+        this.password = password;
         this.role = role;
+    }
+
+    public void awaitConfirmation(String email, String codeHash, Instant expiresAt) {
+        this.email = email;
+        this.confirmationHash = codeHash;
+        this.confirmationExpiresAt = expiresAt;
+        this.enabled = false;
+    }
+
+    public void enable() {
+        this.enabled = true;
+        this.confirmationHash = null;
+        this.confirmationExpiresAt = null;
     }
 
     public Long getId() {
@@ -67,7 +95,15 @@ public class UserEntity {
         return comments;
     }
 
+    public String getPassword() {
+        return password;
+    }
+
     public User toUser() {
         return new User(id, username, role);
+    }
+
+    public Account toAccount() {
+        return new Account(toUser(), password, enabled);
     }
 }

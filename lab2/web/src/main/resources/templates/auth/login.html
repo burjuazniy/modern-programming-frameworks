@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{login.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<p class="notice" th:if="${param.logout}" th:text="#{login.logout}">You have signed out</p>
+<p class="notice" th:if="${param.registered}" th:text="#{login.registered}">Check your mail</p>
+<p class="notice" th:if="${param.confirmed}" th:text="#{login.confirmed}">The account is confirmed</p>
+<p class="error" th:if="${param.badcode}" th:text="#{login.badcode}">The link does not work</p>
+<p class="error" th:if="${param.error}" th:text="#{login.error}">Wrong username or password</p>
+
+<h2 th:text="#{login.title}">Sign in</h2>
+<form class="form narrow" th:action="@{/login}" method="post">
+    <label for="username" th:text="#{registrationForm.username}">Username</label>
+    <input id="username" name="username" autocomplete="username" required autofocus>
+    <label for="password" th:text="#{registrationForm.password}">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <div class="bar">
+        <button th:text="#{login.submit}">Sign in</button>
+        <a th:href="@{/register}" th:text="#{register.title}">Register</a>
+    </div>
+</form>
+</body>
+</html>

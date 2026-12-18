@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import ua.sumdu.frameworks.catalog.core.error.UsernameTakenException;
 import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
 import ua.sumdu.frameworks.catalog.core.model.Page;
@@ -20,6 +21,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -114,7 +116,7 @@ class JpaStoresTest {
     @Test
     void findsAndAddsUsers() {
         assertEquals(List.of("Andrii", "Ihor", "Олена"), users.findAll().stream().map(User::username).toList());
-        User taras = users.add("Тарас", Role.USER);
+        User taras = users.addEnabled("Тарас", "hash", Role.USER);
         flushAndClear();
         assertEquals(taras, users.findByUsername("Тарас").orElseThrow());
         assertEquals(taras, users.findById(taras.id()).orElseThrow());
@@ -122,9 +124,59 @@ class JpaStoresTest {
     }
 
     @Test
+    void updatesBook() {
+        Book changed = books.update(2, "Refactoring 2", "M. Fowler", 2019).orElseThrow();
+        flushAndClear();
+        assertEquals(new Book(2, "Refactoring 2", "M. Fowler", 2019), changed);
+        assertEquals(changed, books.findById(2).orElseThrow());
+        assertTrue(books.update(999, "Title", "Author", 2019).isEmpty());
+    }
+
+    @Test
+    void seededUsersHaveNoAccountAndNobodyIsAdmin() {
+        assertTrue(users.findAccount("Олена").isEmpty());
+        assertFalse(users.existsEnabled(Role.ADMIN));
+        users.addEnabled("admin", "hash", Role.ADMIN);
+        flushAndClear();
+        assertTrue(users.existsEnabled(Role.ADMIN));
+    }
+
+    @Test
+    void pendingAccountIsEnabledByItsCodeOnce() {
+        Instant now = Instant.parse("2026-12-18T12:00:00Z");
+        users.addPending("taras", "taras@example.com", "hash", "code", now);
+        assertFalse(users.findAccount("taras").orElseThrow().enabled());
+        assertTrue(users.enable("other", now.minusSeconds(1)).isEmpty());
+        assertTrue(users.enable("code", now).isEmpty());
+        assertTrue(users.enable("code", now.minusSeconds(1)).isPresent());
+        flushAndClear();
+        assertTrue(users.findAccount("taras").orElseThrow().enabled());
+        assertTrue(users.enable("code", now.minusSeconds(1)).isEmpty());
+    }
+
+    @Test
+    void onlyExpiredPendingAccountsAreDeleted() {
+        Instant now = Instant.parse("2026-12-18T12:00:00Z");
+        users.addEnabled("enabled", "hash", Role.USER);
+        users.addPending("expired", "e@example.com", "hash", "code1", now);
+        users.addPending("waiting", "w@example.com", "hash", "code2", now.plusSeconds(1));
+        users.deleteExpiredPending(now);
+        assertEquals(List.of("Andrii", "enabled", "Ihor", "waiting", "Олена"),
+                users.findAll().stream().map(User::username).toList());
+        users.addPending("expired", "e@example.com", "hash", "code3", now);
+    }
+
+    @Test
+    void sameUsernameTwiceIsReportedAsTaken() {
+        Instant later = Instant.parse("2026-12-19T12:00:00Z");
+        assertThrows(UsernameTakenException.class,
+                () -> users.addPending("Олена", "o@example.com", "hash", "code", later));
+    }
+
+    @Test
     void createsReadsUpdatesAndDeletesComments() {
         Book book = books.search("legacy", page(1, 1, "id")).items().get(0);
-        User taras = users.add("Тарас", Role.USER);
+        User taras = users.addEnabled("Тарас", "hash", Role.USER);
         Instant at = Instant.parse("2026-12-14T10:15:30.123456Z");
         Comment saved = comments.add(book.id(), taras.id(), "Корисна книга", at);
         flushAndClear();

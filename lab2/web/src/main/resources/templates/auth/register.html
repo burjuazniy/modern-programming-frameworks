@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{register.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{register.title}">Register</h2>
+<form class="form narrow" th:action="@{/register}" th:object="${registrationForm}" method="post" novalidate>
+    <div th:replace="~{fragments/form :: field('username', #{registrationForm.username}, ~{:: #username})}">
+        <input id="username" th:field="*{username}" th:errorclass="invalid" autocomplete="username">
+    </div>
+    <div th:replace="~{fragments/form :: field('email', #{registrationForm.email}, ~{:: #email})}">
+        <input id="email" type="email" th:field="*{email}" th:errorclass="invalid" autocomplete="email">
+    </div>
+    <div th:replace="~{fragments/form :: field('password', #{registrationForm.password}, ~{:: #password})}">
+        <input id="password" type="password" th:field="*{password}" th:errorclass="invalid" autocomplete="new-password">
+    </div>
+    <div class="bar">
+        <button th:text="#{register.submit}">Register</button>
+        <a th:href="@{/login}" th:text="#{login.title}">Sign in</a>
+    </div>
+</form>
+</body>
+</html>

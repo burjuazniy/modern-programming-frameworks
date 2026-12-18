@@ -58,6 +58,11 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAPackage("org.springframework.web..");
 
     @ArchTest
+    static final ArchRule spring_security_is_used_only_in_web = noClasses()
+            .that().resideOutsideOfPackage(WEB)
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.security..");
+
+    @ArchTest
     static final ArchRule repositories_live_only_in_persistence = classes()
             .that().haveSimpleNameEndingWith("Dao")
             .or().haveSimpleNameEndingWith("Repository")

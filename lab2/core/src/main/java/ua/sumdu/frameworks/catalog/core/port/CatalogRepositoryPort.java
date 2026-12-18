@@ -15,6 +15,9 @@ public interface CatalogRepositoryPort {
 
     Book add(String title, String author, int year);
 
+    /** Empty when there is no such book. */
+    Optional<Book> update(long id, String title, String author, int year);
+
     /** Deletes the book together with its comments; returns false when there is no such book. */
     boolean delete(long id);
 }

@@ -7,9 +7,9 @@
 <h2 th:text="#{comments.edit.title}">Edit the comment</h2>
 <p class="meta" th:text="|${comment.user.username}, ${comment.book.title}|">Olena, Clean Code</p>
 
-<form class="form" th:action="@{/comments/{id}/edit(id=${comment.id})}" th:object="${commentTextForm}" method="post"
+<form class="form" th:action="@{/comments/{id}/edit(id=${comment.id})}" th:object="${commentForm}" method="post"
       novalidate>
-    <div th:replace="~{fragments/form :: field('text', #{commentTextForm.text}, ~{:: #text})}">
+    <div th:replace="~{fragments/form :: field('text', #{commentForm.text}, ~{:: #text})}">
         <textarea id="text" th:field="*{text}" th:errorclass="invalid" rows="3"></textarea>
     </div>
     <div class="bar">

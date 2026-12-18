@@ -61,6 +61,12 @@ public class BookEntity {
         return year;
     }
 
+    public void update(String title, String author, int year) {
+        this.title = title;
+        this.author = author;
+        this.year = year;
+    }
+
     public List<CommentEntity> getComments() {
         return comments;
     }

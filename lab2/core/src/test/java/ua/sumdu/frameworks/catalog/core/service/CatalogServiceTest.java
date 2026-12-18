@@ -72,6 +72,15 @@ class CatalogServiceTest {
     }
 
     @Test
+    void updateChangesBookAndValidatesLikeAdd() {
+        Book b = new Book(2, "Refactoring 2", "M. Fowler", 2019);
+        assertEquals(b, service.update(2, " Refactoring 2 ", "M. Fowler", 2019));
+        assertEquals(b, service.get(2));
+        assertThrows(ValidationException.class, () -> service.update(2, " ", "M. Fowler", 2019));
+        assertThrows(NotFoundException.class, () -> service.update(99, "Title", "Author", 2019));
+    }
+
+    @Test
     void deleteReturnsDeletedBookAndUnknownIsNotFound() {
         assertEquals("Refactoring", service.delete(2).title());
         assertThrows(NotFoundException.class, () -> service.get(2));

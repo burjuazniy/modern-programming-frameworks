@@ -18,4 +18,6 @@ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
 .comment p { margin: .3rem 0; white-space: pre-line; }
 .comment form { display: inline; }
 .comment .author { font-weight: bold; }
+.account { margin-left: auto; }
+.narrow { max-width: 360px; }
 .link { border: 0; background: none; padding: 0; color: #1a5fb4; cursor: pointer; }

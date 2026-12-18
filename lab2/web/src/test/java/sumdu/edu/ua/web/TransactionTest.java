@@ -3,41 +3,34 @@ package sumdu.edu.ua.web;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
-import ua.sumdu.frameworks.catalog.core.service.CommentService;
-import ua.sumdu.frameworks.catalog.core.service.UserService;
+import ua.sumdu.frameworks.catalog.core.error.ConfirmationNotSentException;
+import ua.sumdu.frameworks.catalog.core.port.ConfirmationPort;
+import ua.sumdu.frameworks.catalog.core.service.AccountService;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 
 /** Core services carry jakarta.transaction.Transactional; this checks that Spring really applies it. */
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:transaction-test;DB_CLOSE_DELAY=-1",
-        "catalog.mail.to="
-})
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:transaction-test;DB_CLOSE_DELAY=-1")
 class TransactionTest {
 
     @MockitoBean
-    private CommentRepositoryPort comments;
+    private ConfirmationPort confirmations;
 
     @Autowired
-    private CommentService commentService;
-
-    @Autowired
-    private UserService users;
+    private AccountService accounts;
 
     @Test
-    void newUserIsRolledBackWhenTheCommentCannotBeSaved() {
-        when(comments.add(anyLong(), anyLong(), anyString(), any())).thenThrow(new DataAccessResourceFailureException("down"));
+    void newUserIsRolledBackWhenTheLetterCannotBeSent() {
+        doThrow(new ConfirmationNotSentException("down", null))
+                .when(confirmations).send(anyString(), anyString(), anyString());
 
-        assertThrows(DataAccessResourceFailureException.class, () -> commentService.add(1, "Новачок", "text"));
+        assertThrows(ConfirmationNotSentException.class,
+                () -> accounts.register("newcomer", "newcomer@example.com", "password1"));
 
-        assertFalse(users.findAll().stream().anyMatch(u -> u.username().equals("Новачок")));
+        assertTrue(accounts.findAccount("newcomer").isEmpty());
     }
 }

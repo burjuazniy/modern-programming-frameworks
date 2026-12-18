@@ -1,6 +1,6 @@
-# Лабораторна робота 8. JPA, Hibernate і Flyway
+# Лабораторна робота 9. Spring Security: автентифікація і авторизація
 
-Гілка `lab8-jpa`: доступ до даних переведено з JDBC на JPA (Hibernate і Spring Data JPA), схемою бази керують міграції Flyway. Відгуки тепер належать користувачам, а кожен користувач має сторінку зі своїми відгуками. Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, Spring Boot в `lab4-spring-boot`, REST на Spring MVC в `lab5-spring-mvc`, сторінки Thymeleaf в `lab6-thymeleaf`, листи FreeMarker в `lab7-freemarker`.
+Гілка `lab9-security`: каталог доступний лише після входу. Користувачі реєструються самі й підтверджують адресу листом, ролі `USER` і `ADMIN` визначають, що можна робити, а `/api/books` приймає лише запити адміністратора. Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, Spring Boot в `lab4-spring-boot`, REST на Spring MVC в `lab5-spring-mvc`, сторінки Thymeleaf в `lab6-thymeleaf`, листи FreeMarker в `lab7-freemarker`, JPA і Flyway в `lab8-jpa`.
 
 Каталог книг з відгуками: багатомодульний Maven-проєкт, де доменна логіка (core), доступ до даних через JPA/H2 (persistence) і HTTP-інтерфейс (web) розділені на окремі модулі. Архітектурні правила перевіряються тестами ArchUnit.
 
@@ -11,6 +11,7 @@
 | JDK | 25 (компіляція з `release` 21) |
 | Maven | 3.9.16 |
 | Spring Boot | 4.2.0 (Spring Framework 7.1.0) |
+| Spring Security | 7.2.0 |
 | Tomcat (вбудований) | 11.0.27 |
 | Thymeleaf | 3.1.7 |
 | FreeMarker | 2.3.35 |
@@ -37,7 +38,7 @@ catalog (pom)
                                                                                       persistence (runtime)
 ```
 
-- `core` не залежить від Spring: його сервіси стають бінами в `CatalogConfig`. Єдина залежність, `jakarta.transaction-api`, дає стандартну анотацію `@Transactional`. Spring читає її і відкриває транзакцію на кожен виклик сервісу.
+- `core` не залежить від Spring: його сервіси стають бінами в `CatalogConfig`. Він використовує лише стандартні анотації Jakarta: `@Transactional` і `@RolesAllowed`. Spring читає їх: відкриває транзакцію на кожен виклик сервісу і перевіряє роль.
 - `persistence` залежить від `core`, `spring-boot-starter-data-jpa`, `spring-boot-starter-flyway` і H2. JDBC напряму не використовує жоден модуль, це перевіряє ArchUnit.
 - `web` компілюється тільки проти `core`. Модуль `persistence` підключено зі scope `runtime`, його репозиторії знаходить сканування компонентів.
 
@@ -45,25 +46,36 @@ catalog (pom)
 lab2/
   pom.xml
   core/src/main/java/ua/sumdu/frameworks/catalog/core/
-    model/    Book, User, Role, Comment, Page, PageRequest
-    port/     CatalogRepositoryPort, CommentRepositoryPort, UserRepositoryPort
-    service/  CatalogService, CommentService, UserService
-    error/    ValidationException, NotFoundException, BusinessRuleException
+    model/    Book, User, Account, Role, Comment, Page, PageRequest
+    port/     CatalogRepositoryPort, CommentRepositoryPort, UserRepositoryPort,
+              PasswordHashPort, ConfirmationPort
+    service/  CatalogService, CommentService, UserService, AccountService
+    error/    ValidationException, NotFoundException, BusinessRuleException, UsernameTakenException,
+              ConfirmationNotSentException
   persistence/src/main/java/ua/sumdu/frameworks/catalog/persistence/
     entity/       BookEntity, UserEntity, CommentEntity (@Entity)
     repository/   BookRepository, UserRepository, CommentRepository (Spring Data JpaRepository)
     JpaCatalogStore, JpaCommentStore, JpaUserStore   @Repository: реалізації портів core
     PersistenceConfig    @EnableJpaRepositories, @EntityScan
   persistence/src/main/resources/db/migration/
-    V1__init.sql, V2__demo_data.sql
+    V1__init.sql, V2__demo_data.sql, V3__accounts.sql
   web/src/main/java/sumdu/edu/ua/web/
     CatalogApplication   main(), @SpringBootApplication
-    CatalogConfig        @Configuration: біни clock, catalogService, commentService
+    CatalogConfig        @Configuration: біни clock і сервіси core
+    SecurityConfig       @Configuration: правила доступу, вхід і вихід, BCrypt
+    CatalogUserDetailsService   @Service: облікові записи з бази для Spring Security
+    AdminInitializer     @Component: перший адміністратор зі змінних середовища
+    SecurityAuditListener    @Component: входи, невдалі входи і виходи в лозі
+    AccountController    @Controller: вхід, реєстрація, підтвердження
+    ConfirmationMailer   @Component: лист з посиланням для підтвердження
+    ApiBooksController   @RestController: /api/books
+    ApiErrors, ApiExceptionHandler   помилки API у JSON
+    ErrorPagesController     @Controller: /403 і /404
     CatalogProperties    @ConfigurationProperties: секція catalog
     AppInfoService       @Service: дані для /info
     WebConfig            @Configuration, @EnableWebMvc: стилі, перенаправлення з /
     BooksController, CommentsController, UsersController   @Controller: сторінки і форми
-    BookForm, CommentForm, CommentTextForm   об'єкти форм з правилами перевірки
+    BookForm, CommentForm, RegistrationForm   об'єкти форм з правилами перевірки
     InfoController       @RestController: /info у JSON
     MailService          @Service: лист про нову книгу
     EmailTemplateProcessor   @Component: рендеринг шаблонів FreeMarker
@@ -77,11 +89,13 @@ lab2/
     application.yaml, logback-spring.xml
     messages.properties, messages_en.properties   тексти інтерфейсу
     templates/            books, book, book-form, comment-form, users, user-comments, error
+    templates/auth/       login, register
     templates/fragments/  header (head, заголовок з навігацією), form (поле форми з помилками)
-    mail-templates/       new_book.ftl, шаблон листа
+    mail-templates/       new_book.ftl, confirm.ftl, шаблони листів
     static/css/style.css, static/img/logo.png
   web/src/test/java/
-    sumdu/edu/ua/web/CatalogApplicationTest, NewBookMailTest, StorageFailureTest, TransactionTest
+    sumdu/edu/ua/web/CatalogApplicationTest, NewBookMailTest, RegistrationTest, SecurityTest,
+                         StorageFailureTest, TransactionTest
     ua/sumdu/frameworks/catalog/ArchitectureTest
 ```
 
@@ -96,11 +110,17 @@ mvn clean install
 
 ## Запуск
 
+Адміністратора при першому запуску створюють змінні середовища. У репозиторії немає жодного готового пароля. Коли адміністратор уже є в базі, змінні не потрібні.
+
 ```
 cd lab2
 mvn install
+$env:ADMIN_USERNAME = "admin"
+$env:ADMIN_PASSWORD = Read-Host "Admin password" -MaskInput
 mvn -pl web spring-boot:run
 ```
+
+Пароль: від 8 символів і до 72 байтів (обмеження BCrypt; українська літера займає два байти).
 
 або готовий jar:
 
@@ -109,6 +129,38 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar
 ```
 
 Після рядка `Started CatalogApplication` відкрити http://localhost:8080/. У консолі Windows перед запуском варто виконати `chcp 65001`, інакше кирилиця в логах відображається некоректно.
+
+## Безпека
+
+| Шлях | Гість | USER | ADMIN |
+|---|---|---|---|
+| `/login`, `/register`, `/confirm`, `/css/**` | так | так | так |
+| GET `/books`, `/books/{id}`, `/users/{id}/comments` | на `/login` | так | так |
+| додати, змінити, видалити книгу або відгук, `/users` | на `/login` | 403 | так |
+| `/h2-console` | на `/login` | 403 | так |
+| `/api/**` | 401 | 403 | так |
+
+- `SecurityConfig` має три ланцюжки фільтрів: API (HTTP Basic, без сесії, помилки в JSON), H2 Console і сторінки (форма входу, сесія, CSRF-токен у кожній формі).
+- Ті самі обмеження стоять на методах сервісів core (`@RolesAllowed("ADMIN")`), тому помилка в правилах адрес не відкриє зміну даних.
+- Паролі зберігаються як хеш BCrypt. Реєстрація завжди дає роль `USER`.
+- Після реєстрації обліковий запис вимкнено, доки користувач не відкриє посилання з листа. Код діє 24 години і один раз, у базі лежить лише його SHA-256. Якщо лист надіслати не вдалося, запис не створюється. Тому для реєстрації потрібні змінні `MAIL_*`.
+- Користувачі з `V2__demo_data.sql` не мають пароля і увійти не можуть.
+- Автор відгуку завжди той, хто увійшов.
+
+API:
+
+```
+curl -i http://localhost:8080/api/books
+curl -u admin http://localhost:8080/api/books
+```
+
+| Метод | Шлях | Відповідь |
+|---|---|---|
+| GET | `/api/books?q=&page=&size=&sort=` | 200, сторінка книг |
+| GET | `/api/books/{id}` | 200 |
+| POST | `/api/books` | 201, тіло `{"title", "author", "year"}` |
+| PUT | `/api/books/{id}` | 200 |
+| DELETE | `/api/books/{id}` | 204 |
 
 ## Spring MVC
 
@@ -143,7 +195,9 @@ $env:MAIL_PASSWORD = Read-Host "App Password" -MaskInput
 mvn -pl web spring-boot:run
 ```
 
-Без `MAIL_USERNAME` і `MAIL_TO` листи вимкнено, застосунок працює як звичайно. Тести реальних листів не надсилають: вони запускають локальний SMTP-сервер GreenMail.
+Адресу сайту в листі з підтвердженням задає `BASE_URL`, за замовчуванням `http://localhost:8080`.
+
+Без `MAIL_USERNAME` і `MAIL_TO` листи про книги вимкнено, а реєстрація повідомляє, що лист надіслати не вдалося. Решта працює як звичайно. Тести реальних листів не надсилають: вони запускають локальний SMTP-сервер GreenMail.
 
 ## Налаштування
 
@@ -159,6 +213,8 @@ mvn -pl web spring-boot:run
 | `spring.jpa.open-in-view` | `false` | сесія Hibernate закривається разом з транзакцією сервісу |
 | `spring.h2.console.enabled` | `true` | H2 Console на `/h2-console` |
 | `logging.level.org.hibernate.SQL` | `debug` | SQL-запити Hibernate у лозі |
+| `catalog.base-url` | `http://localhost:8080` | адреса в листі з підтвердженням |
+| `catalog.admin.username`, `catalog.admin.password` | порожньо | перший адміністратор, задаються змінними `ADMIN_USERNAME`, `ADMIN_PASSWORD` |
 | `catalog.title` | `Каталог книг` | власний параметр: назва в `/info` |
 | `catalog.default-page-size` | `10` | власний параметр: розмір сторінки, якщо `size` не вказано |
 
@@ -171,10 +227,9 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 ## База даних
 
 - Файл: `lab2/data/library.mv.db` (відносно каталогу, з якого запущено jar; `spring-boot:run` налаштовано на `lab2`). Це новий файл: `data/catalog.mv.db` з попередніх лабораторних має таблиці, створені без Flyway, і Flyway відмовився б з ним працювати.
-- Схему створює Flyway при старті. `V1__init.sql` створює таблиці `books`, `users`, `comments` із зовнішніми ключами `comments.book_id` і `comments.user_id`. `V2__demo_data.sql` додає 20 книг, трьох користувачів і чотири відгуки. Один відгук створено за два дні до першого запуску, щоб правило 24 годин можна було перевірити одразу. Застосовані версії записано в таблиці `flyway_schema_history`.
-- Нова зміна схеми додається новим файлом `V3__...sql`. Уже застосовані файли змінювати не можна: Flyway порівнює їхні контрольні суми і не запуститься.
-- Користувачі поки без входу в систему: новий автор відгуку стає користувачем з роллю `USER`, поле `password` порожнє.
-- H2 Console: http://localhost:8080/h2-console, JDBC URL `jdbc:h2:file:./data/library;AUTO_SERVER=TRUE`, користувач `sa`, пароль порожній. Консоль лише для розробки.
+- Схему створює Flyway при старті. `V1__init.sql` створює таблиці `books`, `users`, `comments` із зовнішніми ключами `comments.book_id` і `comments.user_id`. `V2__demo_data.sql` додає 20 книг, трьох користувачів і чотири відгуки. Один відгук створено за два дні до першого запуску, щоб правило 24 годин можна було перевірити одразу. `V3__accounts.sql` додає до `users` пошту, ознаку `enabled` і дані для підтвердження. Застосовані версії записано в таблиці `flyway_schema_history`.
+- Нова зміна схеми додається новим файлом `V4__...sql`. Уже застосовані файли змінювати не можна: Flyway порівнює їхні контрольні суми і не запуститься.
+- H2 Console: http://localhost:8080/h2-console, JDBC URL `jdbc:h2:file:./data/library;AUTO_SERVER=TRUE`, користувач `sa`, пароль порожній. Відкривається лише після входу як ADMIN.
 
 | Сутність | Таблиця | Зв'язки |
 |---|---|---|
@@ -188,12 +243,17 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 
 | Метод | Шлях | Опис | Відповідь |
 |---|---|---|---|
+| GET | `/login` | Форма входу, сам вхід обробляє Spring Security | `auth/login.html` |
+| GET, POST | `/register` | Реєстрація: `username`, `email`, `password` | `auth/register.html`, потім перенаправлення на `/login` |
+| GET | `/confirm?code=` | Підтвердження облікового запису | перенаправлення на `/login` |
+| POST | `/logout` | Вихід | перенаправлення на `/login?logout` |
 | GET | `/books?q=&page=&size=&sort=` | Список книг: пошук за назвою або автором, сторінки з 1, `size` 1..100, `sort` = `id`, `title`, `author`, `year`, з `-` для спадання | `books.html` |
 | GET | `/books/add` | Форма нової книги | `book-form.html` |
 | POST | `/books/add` | Додати книгу: `title`, `author`, `year` (1000..2100) | перенаправлення на книгу або форма з помилками |
 | GET | `/books/{id}` | Книга з відгуками і формою відгуку | `book.html` |
+| GET, POST | `/books/{id}/edit` | Змінити книгу | `book-form.html`, потім перенаправлення на книгу |
 | POST | `/books/{id}/delete` | Видалити книгу разом з відгуками | перенаправлення на список |
-| POST | `/comments` | Додати відгук: `bookId`, `author` (ім'я користувача), `text` | перенаправлення на книгу або сторінка з помилками |
+| POST | `/comments` | Додати відгук: `bookId`, `text`; автор той, хто увійшов | перенаправлення на книгу або сторінка з помилками |
 | GET, POST | `/comments/{id}/edit` | Змінити текст відгуку (протягом 24 годин) | `comment-form.html`, потім перенаправлення |
 | POST | `/comments/{id}/delete` | Видалити відгук (протягом 24 годин) | перенаправлення на книгу |
 | GET | `/users` | Список користувачів | `users.html` |
@@ -205,6 +265,7 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 | Код | Коли |
 |---|---|
 | 400 | Некоректні параметри адреси: `page < 1`, недодатний `id`, невідоме поле `sort`, відсутній `bookId` |
+| 403 | Бракує ролі або форма застаріла (немає правильного CSRF-токена) |
 | 404 | Сторінки, книги, відгуку або користувача не існує |
 | 405 | Метод не підтримується для цього шляху |
 | 409 | Відгук старший за 24 години і не може бути змінений або видалений |
@@ -212,9 +273,9 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 
 ## Логування
 
-- `INFO`: міграції Flyway; після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення і видалення книги; надсилання листа; створення, зміна і видалення відгуку.
-- `DEBUG`, `TRACE`: SQL-запити Hibernate (`org.hibernate.SQL`) і значення їхніх параметрів (`org.hibernate.orm.jdbc.bind`).
-- `WARN`: кожна відповідь 4xx (код, метод, шлях, причина).
+- `INFO`: міграції Flyway; після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення і видалення книги; надсилання листа; створення, зміна і видалення відгуку; вхід, вихід, реєстрація і підтвердження.
+- `DEBUG`: SQL-запити Hibernate (`org.hibernate.SQL`). Значення параметрів не виводяться, бо серед них є хеші паролів і адреси пошти.
+- `WARN`: кожна відповідь 4xx (код, метод, шлях, причина); невдалий вхід.
 - `ERROR`: кожна відповідь 5xx разом зі стеком винятку; лист, який не вдалося надіслати.
 
 Звіт автоконфігурації (які конфігурації застосовано і чому) виводиться з параметром `--debug`.
@@ -232,7 +293,7 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar "--spring.datasource.url=jdbc:
 - жоден модуль не використовує JDBC напряму (`java.sql`, `javax.sql`, `org.springframework.jdbc`);
 - сутності JPA (`@Entity`) лише у persistence;
 - контролери (`*Controller`) лише у web;
-- Spring MVC (`org.springframework.web`) використовується лише у web;
+- Spring MVC (`org.springframework.web`) і Spring Security (`org.springframework.security`) використовуються лише у web;
 - DAO і репозиторії (`*Dao`, `*Repository`, реалізації портів) лише у persistence;
 - шари: web і persistence ніхто не використовує, core використовують лише persistence і web;
 - усі конструктори класів core, крім enum, публічні.
