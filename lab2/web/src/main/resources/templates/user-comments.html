@@ -10,10 +10,8 @@
 <div class="comment" th:each="c : ${comments}">
     <span class="meta" th:text="${#temporals.format(c.createdAt, 'SHORT')}">01.12.26, 10:00</span>
     <p th:text="${c.text}">Great book</p>
-    <p class="meta">
-        <span th:text="|#{user.comments.book}:|">Book:</span>
-        <a th:href="@{/books/{id}(id=${c.book.id})}" th:text="${c.book.title}">Clean Code</a>
-    </p>
+    <!--/* One line: .comment p keeps line breaks (pre-line), so a break here would show on the page. */-->
+    <p class="meta"><span th:text="|#{user.comments.book}:|">Book:</span> <a th:href="@{/books/{id}(id=${c.book.id})}" th:text="${c.book.title}">Clean Code</a></p>
 </div>
 </body>
 </html>

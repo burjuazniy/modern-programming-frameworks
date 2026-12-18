@@ -192,7 +192,7 @@ class CatalogApplicationTest {
         HttpResponse<String> page = uk.get(m.group(1));
         assertEquals(200, page.statusCode());
         assertContains(page, "Відгуки користувача Тарас", "Перший відгук", "Другий відгук",
-                "href=\"/books/3\">Effective Java</a>", "href=\"/books/5\">The Pragmatic Programmer</a>");
+                "Книга:</span> <a href=\"/books/3\">Effective Java</a>", "href=\"/books/5\">The Pragmatic Programmer</a>");
         assertTrue(page.body().indexOf("Другий відгук") < page.body().indexOf("Перший відгук"));
         assertContains(en.get(m.group(1)), "Comments by Тарас");
         assertContains(uk.get("/users"), "href=\"" + m.group(1) + "\">Тарас</a>", "Олена");
