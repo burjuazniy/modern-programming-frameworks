@@ -11,9 +11,12 @@ public interface CommentRepositoryPort {
     /** Newest first. */
     List<Comment> findByBook(long bookId);
 
+    /** Newest first. */
+    List<Comment> findByUser(long userId);
+
     Optional<Comment> findById(long id);
 
-    Comment add(long bookId, String author, String text, Instant createdAt);
+    Comment add(long bookId, long userId, String text, Instant createdAt);
 
     /** Returns false when there is no such comment. */
     boolean updateText(long id, String text);

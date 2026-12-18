@@ -40,8 +40,8 @@ public class CommentsController {
             return "book";
         }
         Comment c = comments.add(bookId, commentForm.getAuthor(), commentForm.getText());
-        log.info("Comment created: id={}, bookId={}, author={}, length={}",
-                c.id(), c.bookId(), c.author(), c.text().length());
+        log.info("Comment created: id={}, bookId={}, userId={}, length={}",
+                c.id(), c.book().id(), c.user().id(), c.text().length());
         return "redirect:/books/" + bookId;
     }
 
@@ -63,15 +63,15 @@ public class CommentsController {
             return "comment-form";
         }
         Comment c = comments.updateText(id, commentTextForm.getText());
-        log.info("Comment changed: id={}, bookId={}, length={}", c.id(), c.bookId(), c.text().length());
-        return "redirect:/books/" + c.bookId();
+        log.info("Comment changed: id={}, bookId={}, length={}", c.id(), c.book().id(), c.text().length());
+        return "redirect:/books/" + c.book().id();
     }
 
     @PostMapping("/{id}/delete")
     String delete(@PathVariable long id) {
         Comment c = comments.delete(id);
-        log.info("Comment deleted: id={}, bookId={}, author={}, createdAt={}",
-                c.id(), c.bookId(), c.author(), c.createdAt());
-        return "redirect:/books/" + c.bookId();
+        log.info("Comment deleted: id={}, bookId={}, userId={}, createdAt={}",
+                c.id(), c.book().id(), c.user().id(), c.createdAt());
+        return "redirect:/books/" + c.book().id();
     }
 }

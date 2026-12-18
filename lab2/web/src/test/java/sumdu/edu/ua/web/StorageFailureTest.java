@@ -3,12 +3,11 @@ package sumdu.edu.ua.web;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import ua.sumdu.frameworks.catalog.core.error.DataAccessException;
 import ua.sumdu.frameworks.catalog.core.port.CatalogRepositoryPort;
 
 import java.net.http.HttpResponse;
-import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,7 +28,7 @@ class StorageFailureTest {
 
     @Test
     void storageFailureIs500WithoutInternals() throws Exception {
-        when(books.search(any(), any())).thenThrow(new DataAccessException("secret table name", new SQLException("down")));
+        when(books.search(any(), any())).thenThrow(new DataAccessResourceFailureException("secret table name"));
         HttpResponse<String> r = new PageClient(port, "uk").get("/books");
         assertEquals(500, r.statusCode());
         assertTrue(r.body().contains("Внутрішня помилка сервера"), r.body());

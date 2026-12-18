@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{user.comments.title(${username})})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{user.comments.title(${username})}">Comments by Olena</h2>
+
+<p class="empty" th:if="${comments.isEmpty()}" th:text="#{comments.empty}">No comments yet</p>
+<div class="comment" th:each="c : ${comments}">
+    <span class="meta" th:text="${#temporals.format(c.createdAt, 'SHORT')}">01.12.26, 10:00</span>
+    <p th:text="${c.text}">Great book</p>
+    <p class="meta">
+        <span th:text="|#{user.comments.book}:|">Book:</span>
+        <a th:href="@{/books/{id}(id=${c.book.id})}" th:text="${c.book.title}">Clean Code</a>
+    </p>
+</div>
+</body>
+</html>

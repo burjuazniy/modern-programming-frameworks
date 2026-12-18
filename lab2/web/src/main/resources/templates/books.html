@@ -4,6 +4,8 @@
 <body>
 <header th:replace="~{fragments/header :: header}"></header>
 
+<p class="notice" th:if="${deleted}" th:text="#{book.deleted(${deleted})}">The book has been deleted</p>
+
 <h2 th:text="#{books.title}">Books</h2>
 
 <form class="bar" th:action="@{/books}" method="get">

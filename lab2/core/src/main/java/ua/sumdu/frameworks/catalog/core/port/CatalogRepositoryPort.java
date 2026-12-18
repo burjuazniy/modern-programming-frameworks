@@ -14,4 +14,7 @@ public interface CatalogRepositoryPort {
     Optional<Book> findById(long id);
 
     Book add(String title, String author, int year);
+
+    /** Deletes the book together with its comments; returns false when there is no such book. */
+    boolean delete(long id);
 }

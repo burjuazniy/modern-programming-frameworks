@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{users.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{users.title}">Users</h2>
+<table>
+    <thead>
+    <tr>
+        <th>#</th>
+        <th th:text="#{users.username}">Name</th>
+        <th th:text="#{users.role}">Role</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="u : ${users}">
+        <td th:text="${u.id}">1</td>
+        <td><a th:href="@{/users/{id}/comments(id=${u.id})}" th:text="${u.username}">Olena</a></td>
+        <td th:text="${u.role}">USER</td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

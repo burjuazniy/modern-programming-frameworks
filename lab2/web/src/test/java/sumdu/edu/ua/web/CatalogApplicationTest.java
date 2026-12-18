@@ -18,6 +18,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import ua.sumdu.frameworks.catalog.core.port.CatalogRepositoryPort;
 import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
+import ua.sumdu.frameworks.catalog.core.port.UserRepositoryPort;
 
 import java.io.InputStream;
 import java.net.http.HttpResponse;
@@ -59,17 +60,18 @@ class CatalogApplicationTest {
     @Test
     void stereotypeAnnotationsRegisterBeans() {
         assertTrue(context.getBeansWithAnnotation(Repository.class).keySet()
-                .containsAll(Set.of("jdbcCatalogRepository", "jdbcCommentRepository")));
+                .containsAll(Set.of("jpaCatalogStore", "jpaCommentStore", "jpaUserStore")));
         assertTrue(context.getBeansWithAnnotation(Service.class).containsKey("appInfoService"));
         assertTrue(context.getBeansWithAnnotation(Component.class).containsKey("beanReport"));
         assertEquals(1, context.getBeansOfType(CatalogRepositoryPort.class).size());
         assertEquals(1, context.getBeansOfType(CommentRepositoryPort.class).size());
+        assertEquals(1, context.getBeansOfType(UserRepositoryPort.class).size());
         assertEquals(1, context.getBeansOfType(Clock.class).size());
     }
 
     @Test
     void commentServiceIsBuiltFromOtherBeans() {
-        assertEquals(Set.of("jdbcCommentRepository", "catalogService", "clock", "catalogConfig"),
+        assertEquals(Set.of("jpaCommentStore", "catalogService", "userService", "clock", "catalogConfig"),
                 Set.of(context.getBeanFactory().getDependenciesForBean("commentService")));
     }
 
@@ -180,6 +182,53 @@ class CatalogApplicationTest {
     }
 
     @Test
+    void commentAuthorLeadsToTheirCommentsPage() throws Exception {
+        assertTrue(location(uk.post("/comments", "bookId", "3", "author", "Тарас", "text", "Перший відгук"))
+                .endsWith("/books/3"));
+        Matcher m = Pattern.compile("href=\"(/users/(\\d+)/comments)\">Тарас</a>").matcher(uk.get("/books/3").body());
+        assertTrue(m.find());
+        location(uk.post("/comments", "bookId", "5", "author", "Тарас", "text", "Другий відгук"));
+
+        HttpResponse<String> page = uk.get(m.group(1));
+        assertEquals(200, page.statusCode());
+        assertContains(page, "Відгуки користувача Тарас", "Перший відгук", "Другий відгук",
+                "href=\"/books/3\">Effective Java</a>", "href=\"/books/5\">The Pragmatic Programmer</a>");
+        assertTrue(page.body().indexOf("Другий відгук") < page.body().indexOf("Перший відгук"));
+        assertContains(en.get(m.group(1)), "Comments by Тарас");
+        assertContains(uk.get("/users"), "href=\"" + m.group(1) + "\">Тарас</a>", "Олена");
+    }
+
+    @Test
+    void userWithoutCommentsHasEmptyPage() throws Exception {
+        location(uk.post("/comments", "bookId", "4", "author", "Марія", "text", "Тимчасовий"));
+        Matcher m = Pattern.compile("/users/(\\d+)/comments\">Марія").matcher(uk.get("/books/4").body());
+        assertTrue(m.find());
+        Matcher edit = Pattern.compile("/comments/(\\d+)/edit").matcher(uk.get("/books/4").body());
+        assertTrue(edit.find());
+        location(uk.post("/comments/" + edit.group(1) + "/delete"));
+        assertContains(uk.get("/users/" + m.group(1) + "/comments"), "Відгуків ще немає");
+    }
+
+    @Test
+    void deletingBookDeletesItsComments() throws Exception {
+        String page = location(uk.post("/books/add", "title", "Тимчасова", "author", "Автор", "year", "2001"));
+        String id = page.substring(page.lastIndexOf('/') + 1);
+        location(uk.post("/comments", "bookId", id, "author", "Олена", "text", "Зникне разом з книгою"));
+        assertContains(uk.get("/users/1/comments"), "Зникне разом з книгою");
+
+        assertTrue(location(uk.post("/books/" + id + "/delete")).endsWith("/books"));
+        assertContains(uk.get("/books"), "Книгу &quot;Тимчасова&quot; видалено");
+        assertError(404, uk.get(page), "не знайдено");
+        assertFalse(uk.get("/users/1/comments").body().contains("Зникне разом з книгою"));
+        assertError(404, uk.post("/books/" + id + "/delete"), "не знайдено");
+    }
+
+    @Test
+    void h2ConsoleIsServed() throws Exception {
+        assertEquals(200, uk.get("/h2-console/").statusCode());
+    }
+
+    @Test
     void invalidCommentKeepsBookPage() throws Exception {
         assertContains(uk.post("/comments", "bookId", "1", "author", "", "text", "Чернетка"),
                 "<h2>Clean Code</h2>", "Andrii", "Заповніть поле &quot;Ваше ім&#39;я&quot;", "Чернетка</textarea>");
@@ -201,6 +250,8 @@ class CatalogApplicationTest {
             "GET, /books/0, 400",
             "GET, /books/999, 404",
             "GET, /comments/999/edit, 404",
+            "GET, /users/999/comments, 404",
+            "GET, /users/abc/comments, 400",
             "GET, /nothing, 404",
             "PUT, /books, 405",
             "POST, /comments, 400",

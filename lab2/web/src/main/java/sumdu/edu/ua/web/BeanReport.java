@@ -11,7 +11,6 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
 
-import javax.sql.DataSource;
 import java.util.Arrays;
 import java.util.List;
 
@@ -42,7 +41,6 @@ public class BeanReport implements ApplicationRunner {
                 log.info("Bean {} ({}) uses {}", shortName(name), ClassUtils.getUserClass(type).getSimpleName(), injected);
             }
         }
-        log.info("Auto-configured DataSource: {}", context.getBean(DataSource.class).getClass().getName());
         log.info("Beans in the context: {}, settings: {}", context.getBeanDefinitionCount(), properties);
     }
 

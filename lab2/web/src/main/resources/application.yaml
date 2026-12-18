@@ -2,9 +2,26 @@ spring:
   application:
     name: book-catalog
   datasource:
-    url: jdbc:h2:file:./data/catalog;AUTO_SERVER=TRUE
+    # A new file: ./data/catalog of the earlier labs already has tables that Flyway did not create.
+    url: jdbc:h2:file:./data/library;AUTO_SERVER=TRUE
     username: sa
     password: ""
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jpa:
+    hibernate:
+      # Flyway alone changes the schema; Hibernate only checks at startup that the entities match the tables.
+      ddl-auto: validate
+    # Entities are turned into records inside the services' transactions, so pages never trigger lazy loading.
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  h2:
+    console:
+      # For development only: the console has no password of its own and can change any table.
+      enabled: true
   servlet:
     encoding:
       # Adds charset=UTF-8 to every response.
@@ -47,3 +64,10 @@ catalog:
     # No recipient means that letters are switched off.
     to: ${MAIL_TO:${spring.mail.username}}
     logo-url: https://raw.githubusercontent.com/burjuazniy/modern-programming-frameworks/lab7-freemarker/lab2/web/src/main/resources/static/img/logo.png
+
+logging:
+  level:
+    # SQL through the logger instead of spring.jpa.show-sql, which prints straight to stdout past Logback.
+    org.hibernate.SQL: debug
+    # Values bound to the "?" parameters.
+    org.hibernate.orm.jdbc.bind: trace

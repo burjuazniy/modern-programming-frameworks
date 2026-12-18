@@ -75,4 +75,12 @@ public class BooksController {
         redirect.addFlashAttribute("added", true);
         return "redirect:/books/" + b.id();
     }
+
+    @PostMapping("/{id}/delete")
+    String delete(@PathVariable long id, RedirectAttributes redirect) {
+        Book b = catalog.delete(id);
+        log.info("Book deleted with its comments: id={}, title={}", b.id(), b.title());
+        redirect.addFlashAttribute("deleted", b.title());
+        return "redirect:/books";
+    }
 }

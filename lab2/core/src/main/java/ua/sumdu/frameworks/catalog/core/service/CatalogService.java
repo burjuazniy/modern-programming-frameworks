@@ -1,5 +1,6 @@
 package ua.sumdu.frameworks.catalog.core.service;
 
+import jakarta.transaction.Transactional;
 import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
 import ua.sumdu.frameworks.catalog.core.error.ValidationException;
 import ua.sumdu.frameworks.catalog.core.model.Book;
@@ -9,6 +10,7 @@ import ua.sumdu.frameworks.catalog.core.port.CatalogRepositoryPort;
 
 import java.util.List;
 
+@Transactional
 public class CatalogService {
 
     public static final List<String> SORT_FIELDS = List.of("id", "title", "author", "year");
@@ -46,5 +48,14 @@ public class CatalogService {
             throw new ValidationException("year must be between " + MIN_YEAR + " and " + MAX_YEAR);
         }
         return books.add(t, a, year);
+    }
+
+    /** Deletes the book with all its comments and returns what was deleted. */
+    public Book delete(long id) {
+        Book book = get(id);
+        if (!books.delete(id)) {
+            throw new NotFoundException("Book " + id + " not found");
+        }
+        return book;
     }
 }

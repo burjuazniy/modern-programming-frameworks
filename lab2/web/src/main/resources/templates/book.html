@@ -8,11 +8,14 @@
 
 <h2 th:text="${book.title}">Clean Code</h2>
 <p class="meta" th:text="|${book.author}, ${book.year}|">Robert C. Martin, 2008</p>
+<form th:action="@{/books/{id}/delete(id=${book.id})}" method="post">
+    <button class="link" th:text="#{book.delete}">Delete the book</button>
+</form>
 
 <h3 th:text="#{comments.title}">Comments</h3>
 <p class="empty" th:if="${comments.isEmpty()}" th:text="#{comments.empty}">No comments yet</p>
 <div class="comment" th:each="c : ${comments}">
-    <b th:text="${c.author}">Olena</b>
+    <a class="author" th:href="@{/users/{id}/comments(id=${c.user.id})}" th:text="${c.user.username}">Olena</a>
     <span class="meta" th:text="${#temporals.format(c.createdAt, 'SHORT')}">01.12.26, 10:00</span>
     <p th:text="${c.text}">Great book</p>
     <a th:href="@{/comments/{id}/edit(id=${c.id})}" th:text="#{comments.edit}">Edit</a>

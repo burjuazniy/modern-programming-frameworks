@@ -72,6 +72,13 @@ class CatalogServiceTest {
     }
 
     @Test
+    void deleteReturnsDeletedBookAndUnknownIsNotFound() {
+        assertEquals("Refactoring", service.delete(2).title());
+        assertThrows(NotFoundException.class, () -> service.get(2));
+        assertThrows(NotFoundException.class, () -> service.delete(2));
+    }
+
+    @Test
     void pageRequestValidatesPageAndSize() {
         assertThrows(ValidationException.class, () -> new PageRequest(0, 10, PageRequest.Sort.parse("id")));
         assertThrows(ValidationException.class, () -> new PageRequest(1, 0, PageRequest.Sort.parse("id")));

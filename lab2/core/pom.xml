@@ -12,5 +12,13 @@
 
     <artifactId>catalog-core</artifactId>
     <packaging>jar</packaging>
-    <!-- Domain only: no Spring, Servlet, JDBC or H2 dependencies on purpose. -->
+    <!-- Domain only: no Spring, Servlet, JDBC, JPA or H2 dependencies on purpose. -->
+
+    <dependencies>
+        <!-- Only the standard @Transactional annotation; Spring reads it and opens the transactions. -->
+        <dependency>
+            <groupId>jakarta.transaction</groupId>
+            <artifactId>jakarta.transaction-api</artifactId>
+        </dependency>
+    </dependencies>
 </project>
