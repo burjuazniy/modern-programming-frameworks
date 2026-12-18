@@ -2,21 +2,37 @@ package ua.sumdu.frameworks.catalog.core.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import ua.sumdu.frameworks.catalog.core.error.BookNotFoundException;
 import ua.sumdu.frameworks.catalog.core.error.BusinessRuleException;
+import ua.sumdu.frameworks.catalog.core.error.CommentTooOldException;
+import ua.sumdu.frameworks.catalog.core.error.ForbiddenWordException;
+import ua.sumdu.frameworks.catalog.core.error.InvalidCommentDeleteException;
 import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
 import ua.sumdu.frameworks.catalog.core.error.ValidationException;
+import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
 import ua.sumdu.frameworks.catalog.core.model.Role;
+import ua.sumdu.frameworks.catalog.core.model.User;
+import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class CommentServiceTest {
 
@@ -25,6 +41,7 @@ class CommentServiceTest {
     private InMemoryPorts.Users users;
     private InMemoryPorts.Comments store;
     private CommentService service;
+    private final CommentRepositoryPort repo = mock(CommentRepositoryPort.class);
 
     @BeforeEach
     void setUp() {
@@ -39,30 +56,85 @@ class CommentServiceTest {
         return store.add(1, 1, "Great book", NOW.minus(age));
     }
 
-    @Test
-    void deletesCommentYoungerThan24Hours() {
-        Comment c = stored(Duration.ofHours(23).plusMinutes(59));
-        service.delete(c.id());
-        assertTrue(store.findById(c.id()).isEmpty());
+    /** The delete tests use a mocked port to see whether the service reached the repository at all. */
+    private CommentService withMockedRepo() {
+        return new CommentService(repo, new CatalogService(new InMemoryPorts.Books()), new UserService(users),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private void repoHolds(Duration age) {
+        when(repo.findById(5)).thenReturn(Optional.of(new Comment(5, new Book(1, "Clean Code", "Robert C. Martin", 2008),
+                new User(1, "Olena", Role.USER), "Great book", NOW.minus(age))));
+        when(repo.delete(1, 5)).thenReturn(true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 5, bookId", "-1, 5, bookId", "1, 0, commentId", "1, -5, commentId"})
+    void deleteRefusesInvalidIds(long bookId, long commentId, String field) {
+        InvalidCommentDeleteException e = assertThrows(InvalidCommentDeleteException.class,
+                () -> withMockedRepo().delete(bookId, commentId, NOW));
+        assertEquals(field, e.field());
+        verifyNoInteractions(repo);
     }
 
     @Test
-    void deletesCommentExactly24HoursOld() {
-        Comment c = stored(Duration.ofHours(24));
-        service.delete(c.id());
-        assertTrue(store.findById(c.id()).isEmpty());
+    void deleteRefusesMissingCreatedAt() {
+        InvalidCommentDeleteException e = assertThrows(InvalidCommentDeleteException.class,
+                () -> withMockedRepo().delete(1, 5, null));
+        assertEquals("createdAt", e.field());
+        verifyNoInteractions(repo);
     }
 
     @Test
-    void refusesToDeleteCommentOlderThan24Hours() {
-        Comment c = stored(Duration.ofHours(24).plusSeconds(1));
-        assertThrows(BusinessRuleException.class, () -> service.delete(c.id()));
-        assertTrue(store.findById(c.id()).isPresent());
+    void deleteRefusesCommentOlderThan24Hours() {
+        Instant old = NOW.minus(Duration.ofHours(24).plusSeconds(1));
+        assertThrows(CommentTooOldException.class, () -> withMockedRepo().delete(1, 5, old));
+        verifyNoInteractions(repo);
     }
 
     @Test
-    void deleteOfUnknownCommentIsNotFound() {
-        assertThrows(NotFoundException.class, () -> service.delete(42));
+    void deleteCallsTheRepositoryForValidData() {
+        repoHolds(Duration.ofHours(1));
+        withMockedRepo().delete(1, 5, NOW.minus(Duration.ofHours(1)));
+        verify(repo).delete(1, 5);
+    }
+
+    @Test
+    void deleteAcceptsCommentExactly24HoursOld() {
+        repoHolds(Duration.ofHours(24));
+        withMockedRepo().delete(1, 5, NOW.minus(Duration.ofHours(24)));
+        verify(repo).delete(1, 5);
+    }
+
+    @Test
+    void deleteTrustsTheStoredTimeNotTheSentOne() {
+        repoHolds(Duration.ofHours(25));
+        assertThrows(CommentTooOldException.class, () -> withMockedRepo().delete(1, 5, NOW));
+        verify(repo, never()).delete(anyLong(), anyLong());
+    }
+
+    @Test
+    void deleteReportsUnknownBookAndComment() {
+        assertThrows(BookNotFoundException.class, () -> withMockedRepo().delete(99, 5, NOW));
+        verifyNoInteractions(repo);
+        assertThrows(NotFoundException.class, () -> withMockedRepo().delete(1, 42, NOW));
+        // The comment exists, but under book 1.
+        repoHolds(Duration.ofHours(1));
+        assertThrows(NotFoundException.class, () -> withMockedRepo().delete(2, 5, NOW));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Це спам", "СПАМ!", "best casino, really", "Spam"})
+    void refusesForbiddenWords(String text) {
+        assertThrows(ForbiddenWordException.class, () -> service.add(1, "Olena", text));
+        long id = stored(Duration.ofHours(1)).id();
+        assertThrows(ForbiddenWordException.class, () -> service.updateText(id, text));
+        assertEquals("Great book", service.get(id).text());
+    }
+
+    @Test
+    void forbiddenWordInsideAnotherWordIsFine() {
+        assertEquals("Антиспамовий фільтр", service.add(1, "Olena", "Антиспамовий фільтр").text());
     }
 
     @Test
@@ -86,7 +158,6 @@ class CommentServiceTest {
     @Test
     void idsMustBePositive() {
         assertThrows(ValidationException.class, () -> service.get(0));
-        assertThrows(ValidationException.class, () -> service.delete(-1));
         assertThrows(ValidationException.class, () -> service.list(0));
         assertThrows(ValidationException.class, () -> service.add(0, "Olena", "text"));
     }

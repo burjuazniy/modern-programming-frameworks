@@ -3,6 +3,9 @@ package ua.sumdu.frameworks.catalog.core.service;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.transaction.Transactional;
 import ua.sumdu.frameworks.catalog.core.error.BusinessRuleException;
+import ua.sumdu.frameworks.catalog.core.error.CommentTooOldException;
+import ua.sumdu.frameworks.catalog.core.error.ForbiddenWordException;
+import ua.sumdu.frameworks.catalog.core.error.InvalidCommentDeleteException;
 import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
 import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Comment;
@@ -11,13 +14,21 @@ import ua.sumdu.frameworks.catalog.core.port.CommentRepositoryPort;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @Transactional
 public class CommentService {
 
     public static final int MAX_TEXT = 1000;
     public static final Duration CHANGE_WINDOW = Duration.ofHours(24);
+
+    public static final Set<String> FORBIDDEN_WORDS = Set.of("казино", "спам", "casino", "spam");
+
+    private static final Pattern NOT_LETTERS = Pattern.compile("\\P{L}+");
 
     private final CommentRepositoryPort comments;
     private final CatalogService catalog;
@@ -50,7 +61,7 @@ public class CommentService {
     @RolesAllowed("ADMIN")
     public Comment add(long bookId, String username, String text) {
         Book book = requireBook(bookId);
-        String t = Rules.required("text", text, MAX_TEXT);
+        String t = validText(text);
         User user = users.findByUsername(username);
         return comments.add(book.id(), user.id(), t, clock.instant());
     }
@@ -58,31 +69,57 @@ public class CommentService {
     /** The text may be changed only within 24 hours after the comment was created. */
     @RolesAllowed("ADMIN")
     public Comment updateText(long id, String text) {
-        Comment comment = changeable(id, "changed");
-        String t = Rules.required("text", text, MAX_TEXT);
+        Comment comment = get(id);
+        if (tooOld(comment.createdAt())) {
+            throw new BusinessRuleException("Comment " + id + " is older than 24 hours and can no longer be changed");
+        }
+        String t = validText(text);
         if (!comments.updateText(id, t)) {
             throw notFound(id);
         }
         return new Comment(id, comment.book(), comment.user(), t, comment.createdAt());
     }
 
-    /** A comment may be deleted only within 24 hours after it was created. */
+    /**
+     * A comment may be deleted only within 24 hours after it was created. {@code createdAt} comes from the client and
+     * can be forged, so it serves only as a cheap check before the database is asked: the stored time decides.
+     */
     @RolesAllowed("ADMIN")
-    public Comment delete(long id) {
-        Comment comment = changeable(id, "deleted");
-        if (!comments.delete(id)) {
-            throw notFound(id);
+    public void delete(long bookId, long commentId, Instant createdAt) {
+        if (bookId <= 0) {
+            throw new InvalidCommentDeleteException("bookId", "must be a positive integer");
         }
-        return comment;
+        if (commentId <= 0) {
+            throw new InvalidCommentDeleteException("commentId", "must be a positive integer");
+        }
+        if (createdAt == null) {
+            throw new InvalidCommentDeleteException("createdAt", "is required");
+        }
+        if (tooOld(createdAt)) {
+            throw new CommentTooOldException(commentId);
+        }
+        requireBook(bookId);
+        Comment stored = get(commentId);
+        if (tooOld(stored.createdAt())) {
+            throw new CommentTooOldException(commentId);
+        }
+        if (!comments.delete(bookId, commentId)) {
+            throw notFound(commentId);
+        }
     }
 
-    private Comment changeable(long id, String action) {
-        Comment comment = get(id);
-        Duration age = Duration.between(comment.createdAt(), clock.instant());
-        if (age.compareTo(CHANGE_WINDOW) > 0) {
-            throw new BusinessRuleException("Comment " + id + " is older than 24 hours and can no longer be " + action);
+    private boolean tooOld(Instant createdAt) {
+        return Duration.between(createdAt, clock.instant()).compareTo(CHANGE_WINDOW) > 0;
+    }
+
+    private static String validText(String text) {
+        String t = Rules.required("text", text, MAX_TEXT);
+        for (String word : NOT_LETTERS.split(t.toLowerCase(Locale.ROOT))) {
+            if (FORBIDDEN_WORDS.contains(word)) {
+                throw new ForbiddenWordException(word);
+            }
         }
-        return comment;
+        return t;
     }
 
     private Book requireBook(long bookId) {

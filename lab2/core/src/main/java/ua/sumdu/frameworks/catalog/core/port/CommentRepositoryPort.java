@@ -21,6 +21,6 @@ public interface CommentRepositoryPort {
     /** Returns false when there is no such comment. */
     boolean updateText(long id, String text);
 
-    /** Returns false when there is no such comment. */
-    boolean delete(long id);
+    /** Returns false when the book has no such comment. */
+    boolean delete(long bookId, long commentId);
 }

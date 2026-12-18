@@ -21,7 +21,10 @@
     <p th:text="${c.text}">Great book</p>
     <th:block sec:authorize="hasRole('ADMIN')">
         <a th:href="@{/comments/{id}/edit(id=${c.id})}" th:text="#{comments.edit}">Edit</a>
-        <form th:action="@{/comments/{id}/delete(id=${c.id})}" method="post">
+        <form th:action="@{/comments/delete}" method="post">
+            <input type="hidden" name="bookId" th:value="${book.id}">
+            <input type="hidden" name="commentId" th:value="${c.id}">
+            <input type="hidden" name="createdAt" th:value="${c.createdAt}">
             <button class="link" th:text="#{comments.delete}">Delete</button>
         </form>
     </th:block>

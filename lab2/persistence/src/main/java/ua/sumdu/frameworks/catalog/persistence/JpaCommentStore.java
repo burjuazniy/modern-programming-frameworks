@@ -59,8 +59,8 @@ public class JpaCommentStore implements CommentRepositoryPort {
     }
 
     @Override
-    public boolean delete(long id) {
-        return comments.findById(id).map(comment -> {
+    public boolean delete(long bookId, long commentId) {
+        return comments.findById(commentId).filter(comment -> comment.getBook().getId() == bookId).map(comment -> {
             comments.delete(comment);
             return true;
         }).orElse(false);

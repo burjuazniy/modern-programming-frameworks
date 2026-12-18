@@ -24,6 +24,7 @@ import ua.sumdu.frameworks.catalog.core.port.UserRepositoryPort;
 import java.io.InputStream;
 import java.net.http.HttpResponse;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -195,9 +196,12 @@ class CatalogApplicationTest {
         location(uk.post(comment + "/edit", "text", "Дуже корисна"));
         assertContains(uk.get("/books/2"), "Дуже корисна");
 
-        location(uk.post(comment + "/delete"));
+        Matcher time = Pattern.compile("name=\"createdAt\" value=\"([^\"]+)\"").matcher(book.body());
+        assertTrue(time.find());
+        String[] fields = {"bookId", "2", "commentId", m.group(1), "createdAt", time.group(1)};
+        assertTrue(location(uk.post("/comments/delete", fields)).endsWith("/books/2"));
         assertContains(uk.get("/books/2"), "Відгуків ще немає");
-        assertError(404, uk.post(comment + "/delete"), "не знайдено");
+        assertError(404, uk.post("/comments/delete", fields), "не знайдено");
     }
 
     @Test
@@ -250,9 +254,30 @@ class CatalogApplicationTest {
     }
 
     @Test
-    void oldCommentCannotBeChangedOrDeleted() throws Exception {
+    void oldCommentCannotBeChanged() throws Exception {
         assertError(409, uk.post("/comments/1/edit", "text", "x"), "старший за 24 години");
-        assertError(409, en.post("/comments/1/delete"), "older than 24 hours");
+        assertError(409, en.post("/comments/1/edit", "text", "x"), "older than 24 hours");
+    }
+
+    @Test
+    void refusedCommentActionLeadsToPageWithTheReason() throws Exception {
+        String now = Instant.now().toString();
+        assertRefused(uk, uk.post("/comments/delete", "bookId", "1", "commentId", "1", "createdAt", now),
+                "Коментар створено більше ніж 24 години тому і не може бути видалений");
+        assertRefused(en, en.post("/comments/delete", "bookId", "0", "commentId", "1", "createdAt", now),
+                "The parameter bookId is missing or invalid");
+        assertRefused(uk, uk.post("/comments", "bookId", "1", "text", "Це спам"),
+                "Коментар містить заборонене слово: спам");
+        assertError(404, uk.post("/comments/delete", "bookId", "999", "commentId", "1", "createdAt", now),
+                "не знайдено");
+        assertError(400, uk.post("/comments/delete", "bookId", "abc"), "Некоректний запит");
+    }
+
+    private static void assertRefused(PageClient client, HttpResponse<String> r, String message) throws Exception {
+        assertTrue(location(r).endsWith("/comments/error"));
+        assertContains(client.get("/comments/error"), message);
+        // The message is shown once.
+        assertFalse(client.get("/comments/error").body().contains(message));
     }
 
     @ParameterizedTest

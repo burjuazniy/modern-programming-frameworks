@@ -17,6 +17,7 @@ import ua.sumdu.frameworks.catalog.core.service.CatalogService;
 import ua.sumdu.frameworks.catalog.core.service.CommentService;
 
 import java.security.Principal;
+import java.time.Instant;
 
 /** Comment forms; HTML forms can send only GET and POST, so the action is part of the path. */
 @Controller
@@ -69,11 +70,18 @@ public class CommentsController {
         return "redirect:/books/" + c.book().id();
     }
 
-    @PostMapping("/{id}/delete")
-    String delete(@PathVariable long id) {
-        Comment c = comments.delete(id);
-        log.info("Comment deleted: id={}, bookId={}, userId={}, createdAt={}",
-                c.id(), c.book().id(), c.user().id(), c.createdAt());
-        return "redirect:/books/" + c.book().id();
+    /** Missing parameters are let through, so that the service answers for them with its own exception. */
+    @PostMapping("/delete")
+    String delete(@RequestParam(defaultValue = "0") long bookId, @RequestParam(defaultValue = "0") long commentId,
+                  @RequestParam(required = false) Instant createdAt) {
+        comments.delete(bookId, commentId, createdAt);
+        log.info("Comment deleted: id={}, bookId={}", commentId, bookId);
+        return "redirect:/books/" + bookId;
+    }
+
+    /** CommentPageExceptionHandler redirects here and passes the message as a flash attribute. */
+    @GetMapping("/error")
+    String error() {
+        return "comment-error";
     }
 }

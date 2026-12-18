@@ -189,10 +189,11 @@ class JpaStoresTest {
         flushAndClear();
         assertEquals("Дуже корисна книга", comments.findById(saved.id()).orElseThrow().text());
 
-        assertTrue(comments.delete(saved.id()));
+        assertFalse(comments.delete(book.id() + 1, saved.id()));
+        assertTrue(comments.delete(book.id(), saved.id()));
         flushAndClear();
         assertFalse(comments.updateText(saved.id(), "text"));
-        assertFalse(comments.delete(saved.id()));
+        assertFalse(comments.delete(book.id(), saved.id()));
         assertTrue(comments.findById(saved.id()).isEmpty());
     }
 

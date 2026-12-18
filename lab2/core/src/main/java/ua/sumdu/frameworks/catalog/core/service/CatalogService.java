@@ -2,7 +2,7 @@ package ua.sumdu.frameworks.catalog.core.service;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.transaction.Transactional;
-import ua.sumdu.frameworks.catalog.core.error.NotFoundException;
+import ua.sumdu.frameworks.catalog.core.error.BookNotFoundException;
 import ua.sumdu.frameworks.catalog.core.error.ValidationException;
 import ua.sumdu.frameworks.catalog.core.model.Book;
 import ua.sumdu.frameworks.catalog.core.model.Page;
@@ -39,7 +39,7 @@ public class CatalogService {
     }
 
     public Book get(long id) {
-        return books.findById(Rules.positive("id", id)).orElseThrow(() -> new NotFoundException("Book " + id + " not found"));
+        return books.findById(Rules.positive("id", id)).orElseThrow(() -> new BookNotFoundException(id));
     }
 
     @RolesAllowed("ADMIN")
@@ -50,7 +50,7 @@ public class CatalogService {
     @RolesAllowed("ADMIN")
     public Book update(long id, String title, String author, int year) {
         return books.update(Rules.positive("id", id), title(title), author(author), year(year))
-                .orElseThrow(() -> new NotFoundException("Book " + id + " not found"));
+                .orElseThrow(() -> new BookNotFoundException(id));
     }
 
     /** Deletes the book with all its comments and returns what was deleted. */
@@ -58,7 +58,7 @@ public class CatalogService {
     public Book delete(long id) {
         Book book = get(id);
         if (!books.delete(id)) {
-            throw new NotFoundException("Book " + id + " not found");
+            throw new BookNotFoundException(id);
         }
         return book;
     }

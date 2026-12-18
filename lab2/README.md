@@ -1,6 +1,6 @@
-# Лабораторна робота 9. Spring Security: автентифікація і авторизація
+# Лабораторна робота 10. Обробка винятків, AOP та тестування
 
-Гілка `lab9-security`: каталог доступний лише після входу. Користувачі реєструються самі й підтверджують адресу листом, ролі `USER` і `ADMIN` визначають, що можна робити, а `/api/books` приймає лише запити адміністратора. Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, Spring Boot в `lab4-spring-boot`, REST на Spring MVC в `lab5-spring-mvc`, сторінки Thymeleaf в `lab6-thymeleaf`, листи FreeMarker в `lab7-freemarker`, JPA і Flyway в `lab8-jpa`.
+Гілка `lab10-aop-testing`: видалення відгуку перевіряє дані в core і кидає власні винятки, глобальні обробники перетворюють їх на JSON або сторінку, аспекти логують виклики сервісів, а поведінку перевіряють тести з Mockito і MockMvc. Попередні версії: сервлети в гілці `main`, Javalin в `lab3-javalin`, Spring Boot в `lab4-spring-boot`, REST на Spring MVC в `lab5-spring-mvc`, сторінки Thymeleaf в `lab6-thymeleaf`, листи FreeMarker в `lab7-freemarker`, JPA і Flyway в `lab8-jpa`, Spring Security в `lab9-security`.
 
 Каталог книг з відгуками: багатомодульний Maven-проєкт, де доменна логіка (core), доступ до даних через JPA/H2 (persistence) і HTTP-інтерфейс (web) розділені на окремі модулі. Архітектурні правила перевіряються тестами ArchUnit.
 
@@ -23,6 +23,8 @@
 | HikariCP | 7.1.0 |
 | H2 | 2.5.252 |
 | Jackson | 3.1.8 |
+| AspectJ | 1.9.27 |
+| Mockito | 5.24.0 |
 | JUnit | 6.1.3 |
 | ArchUnit (archunit-junit6) | 1.5.1 |
 
@@ -51,7 +53,8 @@ lab2/
               PasswordHashPort, ConfirmationPort
     service/  CatalogService, CommentService, UserService, AccountService
     error/    ValidationException, NotFoundException, BusinessRuleException, UsernameTakenException,
-              ConfirmationNotSentException
+              ConfirmationNotSentException, BookNotFoundException, InvalidCommentDeleteException,
+              CommentTooOldException, ForbiddenWordException
   persistence/src/main/java/ua/sumdu/frameworks/catalog/persistence/
     entity/       BookEntity, UserEntity, CommentEntity (@Entity)
     repository/   BookRepository, UserRepository, CommentRepository (Spring Data JpaRepository)
@@ -82,19 +85,24 @@ lab2/
     EmailFreemarkerConfig    @Configuration: налаштування FreeMarker для листів
     CatalogMailProperties    @ConfigurationProperties: секція catalog.mail
     ErrorPageHandler     @ControllerAdvice: сторінка помилки
+    GlobalApiExceptionHandler    @RestControllerAdvice: помилки дій з відгуками у JSON
+    CommentPageExceptionHandler  @ControllerAdvice: те саме для браузера, перенаправлення на /comments/error
+    LocaleConfig         @Configuration: українська, якщо клієнт не вказав мову
+    aop/ServiceTimingAspect, aop/CommentServiceLoggingAspect   @Aspect: час і виклики сервісів у лозі
     RequestLogFilter     @Component: лог кожного запиту
     BeanReport           @Component: список власних бінів у лозі після старту
     RouteReport          @Component: список маршрутів у лозі після старту
   web/src/main/resources/
     application.yaml, logback-spring.xml
     messages.properties, messages_en.properties   тексти інтерфейсу
-    templates/            books, book, book-form, comment-form, users, user-comments, error
+    templates/            books, book, book-form, comment-form, comment-error, users,
+                          user-comments, error
     templates/auth/       login, register
     templates/fragments/  header (head, заголовок з навігацією), form (поле форми з помилками)
     mail-templates/       new_book.ftl, confirm.ftl, шаблони листів
     static/css/style.css, static/img/logo.png
   web/src/test/java/
-    sumdu/edu/ua/web/CatalogApplicationTest, NewBookMailTest, RegistrationTest, SecurityTest,
+    sumdu/edu/ua/web/CatalogApplicationTest, CommentDeleteExceptionIT, CommentDeleteTest, NewBookMailTest, RegistrationTest, SecurityTest,
                          StorageFailureTest, TransactionTest
     ua/sumdu/frameworks/catalog/ArchitectureTest
 ```
@@ -106,7 +114,7 @@ cd lab2
 mvn clean install
 ```
 
-Запускаються модульні тести core, тести persistence (`@DataJpaTest`: міграції Flyway на H2 у пам'яті, звірка сутностей зі схемою, кількість SQL-запитів), тести застосунку (`@SpringBootTest` на вільному порту з H2 у пам'яті: склад контексту і справжні HTTP-запити) та архітектурні тести ArchUnit.
+Запускаються модульні тести core (частина з моками Mockito), тести persistence (`@DataJpaTest`: міграції Flyway на H2 у пам'яті, звірка сутностей зі схемою, кількість SQL-запитів), тести застосунку (`@SpringBootTest` на вільному порту з H2 у пам'яті: склад контексту і справжні HTTP-запити) та архітектурні тести ArchUnit.
 
 ## Запуск
 
@@ -162,6 +170,26 @@ curl -u admin http://localhost:8080/api/books
 | PUT | `/api/books/{id}` | 200 |
 | DELETE | `/api/books/{id}` | 204 |
 
+## Обробка винятків
+
+Видалення відгуку (`POST /comments/delete`) перевіряє сервіс `CommentService` у core. Він не знає про HTTP і лише кидає винятки:
+
+| Виняток | Коли | Програма (JSON `{"error": "..."}`) | Браузер |
+|---|---|---|---|
+| `InvalidCommentDeleteException` | недодатний `bookId` або `commentId`, немає `createdAt` | 400 | `/comments/error` з поясненням |
+| `CommentTooOldException` | відгук старший за 24 години | 400 | `/comments/error` з поясненням |
+| `ForbiddenWordException` | у тексті відгуку є заборонене слово (`CommentService.FORBIDDEN_WORDS`) | 400 | `/comments/error` з поясненням |
+| `BookNotFoundException` | книги не існує | 404 | сторінка 404 |
+
+- Вік відгуку перевіряється двічі: спочатку за `createdAt` із запиту, потім за часом у базі. Значення з форми можна підробити, тому вирішує база.
+- Відповідь обирає заголовок `Accept`: якщо в ньому є `text/html`, це браузер. Браузер додає в кінець `*/*`, і Spring вибрав би за ним JSON, тому для `/comments` `WebConfig` це відкидає.
+
+## AOP
+
+- `CommentServiceLoggingAspect` пише в лог параметри, час і помилку кожного виклику `CommentService.delete`.
+- `ServiceTimingAspect` вимірює всі методи сервісів core разом із транзакцією і перевіркою ролі. Аргументи не логуються, бо серед них є паролі.
+- Аспекти діють на біни, викликані ззовні: виклик методу з того ж класу проксі не бачить.
+
 ## Spring MVC
 
 - `DispatcherServlet` реєструє Spring Boot на шляху `/`, він приймає всі запити і передає їх методам контролерів.
@@ -170,7 +198,7 @@ curl -u admin http://localhost:8080/api/books
 
 ## Мови
 
-Мова береться із заголовка `Accept-Language`, тобто з налаштувань браузера. Для `en` використовується `messages_en.properties`, для всіх інших мов `messages.properties` (українська).
+Мова береться із заголовка `Accept-Language`, тобто з налаштувань браузера. Для `en` використовується `messages_en.properties`, для всіх інших мов і запитів без цього заголовка `messages.properties` (українська).
 
 ```
 curl -H "Accept-Language: en" http://localhost:8080/books/add
@@ -255,7 +283,8 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 | POST | `/books/{id}/delete` | Видалити книгу разом з відгуками | перенаправлення на список |
 | POST | `/comments` | Додати відгук: `bookId`, `text`; автор той, хто увійшов | перенаправлення на книгу або сторінка з помилками |
 | GET, POST | `/comments/{id}/edit` | Змінити текст відгуку (протягом 24 годин) | `comment-form.html`, потім перенаправлення |
-| POST | `/comments/{id}/delete` | Видалити відгук (протягом 24 годин) | перенаправлення на книгу |
+| POST | `/comments/delete` | Видалити відгук (протягом 24 годин): `bookId`, `commentId`, `createdAt` | перенаправлення на книгу |
+| GET | `/comments/error` | Чому дію з відгуком не виконано | `comment-error.html` |
 | GET | `/users` | Список користувачів | `users.html` |
 | GET | `/users/{id}/comments` | Відгуки користувача, нові першими, з посиланнями на книги | `user-comments.html` |
 | GET | `/info` | Назва, налаштування, кількість книг, час роботи | JSON |
@@ -268,12 +297,12 @@ java -jar web/target/catalog-web-1.0-SNAPSHOT.jar --server.port=8081 --catalog.d
 | 403 | Бракує ролі або форма застаріла (немає правильного CSRF-токена) |
 | 404 | Сторінки, книги, відгуку або користувача не існує |
 | 405 | Метод не підтримується для цього шляху |
-| 409 | Відгук старший за 24 години і не може бути змінений або видалений |
+| 409 | Відгук старший за 24 години і не може бути змінений |
 | 500 | Збій бази даних або інша внутрішня помилка (деталі лише в лозі) |
 
 ## Логування
 
-- `INFO`: міграції Flyway; після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення і видалення книги; надсилання листа; створення, зміна і видалення відгуку; вхід, вихід, реєстрація і підтвердження.
+- `INFO`: міграції Flyway; після старту список власних бінів, їхніх залежностей і маршрутів; кожен HTTP-запит; створення і видалення книги; надсилання листа; створення, зміна і видалення відгуку; вхід, вихід, реєстрація і підтвердження; час кожного виклику сервісу.
 - `DEBUG`: SQL-запити Hibernate (`org.hibernate.SQL`). Значення параметрів не виводяться, бо серед них є хеші паролів і адреси пошти.
 - `WARN`: кожна відповідь 4xx (код, метод, шлях, причина); невдалий вхід.
 - `ERROR`: кожна відповідь 5xx разом зі стеком винятку; лист, який не вдалося надіслати.

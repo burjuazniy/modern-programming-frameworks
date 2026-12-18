@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="#{lang}">
+<head th:replace="~{fragments/header :: head(#{comment.error.title})}"></head>
+<body>
+<header th:replace="~{fragments/header :: header}"></header>
+
+<h2 th:text="#{comment.error.title}">The comment was not changed</h2>
+<p th:text="${message} ?: #{error.other}">The comment is too old</p>
+<a th:href="@{/books}" th:text="#{error.back}">Back to the books</a>
+</body>
+</html>

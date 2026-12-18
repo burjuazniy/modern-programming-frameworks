@@ -103,7 +103,8 @@ class SecurityTest {
             "POST, /comments,             login, 403, 400",
             "GET,  /comments/999/edit,    login, 403, 404",
             "POST, /comments/999/edit,    login, 403, 404",
-            "POST, /comments/999/delete,  login, 403, 404",
+            "POST, /comments/delete,      login, 403, 302",
+            "GET,  /comments/error,       login, 403, 200",
             "GET,  /users,                login, 403, 200",
             "GET,  /h2-console/,          login, 403, 200",
     })
@@ -161,7 +162,7 @@ class SecurityTest {
         String forAdmin = PageClient.admin(port, "uk").get("/books/1").body();
         assertTrue(forAdmin.contains(">admin</span>"));
         for (String control : new String[]{"/books/add", "/books/1/edit", "/books/1/delete", "/comments/1/edit",
-                "/comments/1/delete", "action=\"/comments\"", "href=\"/users\""}) {
+                "action=\"/comments/delete\"", "action=\"/comments\"", "href=\"/users\""}) {
             assertFalse(forUser.contains(control), control);
             assertTrue(forAdmin.contains(control), control);
         }
@@ -176,7 +177,7 @@ class SecurityTest {
         assertThrows(AccessDeniedException.class, () -> catalog.delete(1));
         assertThrows(AccessDeniedException.class, () -> comments.add(1, USER, "text"));
         assertThrows(AccessDeniedException.class, () -> comments.updateText(1, "text"));
-        assertThrows(AccessDeniedException.class, () -> comments.delete(1));
+        assertThrows(AccessDeniedException.class, () -> comments.delete(1, 1, Instant.now()));
         assertThrows(AccessDeniedException.class, userService::findAll);
     }
 

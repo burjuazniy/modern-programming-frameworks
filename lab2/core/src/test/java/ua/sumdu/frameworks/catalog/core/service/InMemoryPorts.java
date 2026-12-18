@@ -168,8 +168,8 @@ class InMemoryPorts {
         }
 
         @Override
-        public boolean delete(long id) {
-            return comments.removeIf(c -> c.id() == id);
+        public boolean delete(long bookId, long commentId) {
+            return comments.removeIf(c -> c.id() == commentId && c.book().id() == bookId);
         }
 
         private List<Comment> newestFirst(Predicate<Comment> filter) {

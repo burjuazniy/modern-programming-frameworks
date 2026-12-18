@@ -75,7 +75,8 @@ class PageClient {
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(base.resolve(path)).header("Accept-Language", language);
+        return HttpRequest.newBuilder(base.resolve(path)).header("Accept-Language", language)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
     }
 
     private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
